@@ -1,0 +1,17 @@
+[package]
+name = "geom"
+version = "1.0.0"
+description = "Geometry and float helpers for the Mozhi 3.12 native scalar profile: distances, circles, triangles (Heron), volumes, interpolation and degree/radian conversion."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/geom.mz"
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

@@ -1,0 +1,17 @@
+[package]
+name = "mathx"
+version = "1.0.0"
+description = "Extended math utilities for the Mozhi 3.12 native scalar profile: gcd/lcm, integer sqrt, fast integer and modular powers, digit functions, factorials, Fibonacci."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/mathx.mz"
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

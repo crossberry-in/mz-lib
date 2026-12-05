@@ -1,0 +1,106 @@
+name: mz-lib build, test and release
+
+# Builds the Mozhi 3.12.0 native toolchain from the pinned upstream
+# commit, runs every package selftest against it (source and built
+# MZX 2.0 artifact) and, on a v* tag, publishes the .mzx artifacts as
+# a GitHub release with SHA-256 checksums.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # crossberry-in/mozhi commit the toolchain is built from.
+  MOZHI_SHA: cef00c83c424ac503febb83d2adb71c54bf44f04
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out pinned Mozhi toolchain source
+        uses: actions/checkout@v4
+        with:
+          repository: crossberry-in/mozhi
+          ref: ${{ env.MOZHI_SHA }}
+          path: mozhi-src
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: mozhi-src/target
+          key: mozhi-${{ runner.os }}-${{ runner.arch }}-${{ env.MOZHI_SHA }}
+
+      - name: Build mz 3.12.0 toolchain
+        run: cargo build --locked --release -p mozhi -p mozhi-engine
+        working-directory: mozhi-src
+
+      - name: Run all package selftests
+        env:
+          MZ: ${{ github.workspace }}/mozhi-src/target/release/mz
+        run: bash scripts/test.sh
+
+  release:
+    name: release .mzx artifacts
+    needs: [test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out pinned Mozhi toolchain source
+        uses: actions/checkout@v4
+        with:
+          repository: crossberry-in/mozhi
+          ref: ${{ env.MOZHI_SHA }}
+          path: mozhi-src
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: mozhi-src/target
+          key: mozhi-Linux-X64-${{ env.MOZHI_SHA }}
+
+      - name: Build mz 3.12.0 toolchain
+        run: cargo build --locked --release -p mozhi -p mozhi-engine
+        working-directory: mozhi-src
+
+      - name: Build and verify all MZX artifacts
+        env:
+          MZ: ${{ github.workspace }}/mozhi-src/target/release/mz
+        run: bash scripts/build.sh dist
+
+      - name: Upload release artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.mzx
+            dist/checksums-sha256.txt
+          body: |
+            Official MZX 2.0 package artifacts built by mz-lib CI with the
+            Mozhi 3.12.0 native toolchain (${{ env.MOZHI_SHA }}).
+
+            Every artifact passed `mz verify` and its built-in selftest
+            (`mz run <package>.mzx`) before upload. Verify before use:
+
+                sha256sum -c checksums-sha256.txt
+                mz verify <package>-<version>.mzx
+                mz run <package>-<version>.mzx

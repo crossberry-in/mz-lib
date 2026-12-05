@@ -1,0 +1,266 @@
+# ============================================================
+# geom 1.0.0 — geometry & float helpers for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `geom_` and take/return Numbers.
+# Angles use radians unless the name says otherwise.
+# Running this file (or its .mzx artifact) executes the built-in
+# selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Pi as a function: the scalar profile has no module-level globals.
+fn geom_pi() {
+    return 3.141592653589793
+}
+
+# Absolute value.
+fn geom_abs(x) {
+    if x < 0 {
+        return -x
+    }
+    return x
+}
+
+# Square root via Newton iteration (x < 0 yields 0).
+fn geom_sqrt(x) {
+    if x <= 0 {
+        return 0
+    }
+    g = x + 0.0
+    i = 0
+    while i < 60 {
+        g = (g + x / g) / 2
+        i += 1
+    }
+    return g
+}
+
+# Squared distance between two points; stays exact for
+# integer inputs well past float precision limits.
+fn geom_dist2(x1, y1, x2, y2) {
+    dx = x2 - x1
+    dy = y2 - y1
+    return dx * dx + dy * dy
+}
+
+# Euclidean distance between two points.
+fn geom_dist(x1, y1, x2, y2) {
+    return geom_sqrt(geom_dist2(x1, y1, x2, y2))
+}
+
+# Hypot of the legs of a right triangle.
+fn geom_hypot(a, b) {
+    return geom_sqrt(a * a + b * b)
+}
+
+# Area of a circle of radius r.
+fn geom_area_circle(r) {
+    return geom_pi() * r * r
+}
+
+# Circumference of a circle of radius r.
+fn geom_circum_circle(r) {
+    return 2 * geom_pi() * r
+}
+
+# Area of a rectangle.
+fn geom_area_rect(w, h) {
+    return w * h
+}
+
+# Perimeter of a rectangle.
+fn geom_perim_rect(w, h) {
+    return 2 * (w + h)
+}
+
+# Area of a triangle from base and height.
+fn geom_area_tri(base, height) {
+    return base * height / 2.0
+}
+
+# Area of a triangle from its three side lengths (Heron).
+# Invalid triangles yield 0.
+fn geom_area_heron(a, b, c) {
+    if a <= 0 or b <= 0 or c <= 0 {
+        return 0
+    }
+    if a + b <= c or a + c <= b or b + c <= a {
+        return 0
+    }
+    s = (a + b + c) / 2
+    t = s * (s - a) * (s - b) * (s - c)
+    if t <= 0 {
+        return 0
+    }
+    return geom_sqrt(t)
+}
+
+# Volume of a sphere of radius r.
+fn geom_volume_sphere(r) {
+    return 4 * geom_pi() * r * r * r / 3
+}
+
+# Volume of a rectangular box.
+fn geom_volume_box(w, h, d) {
+    return w * h * d
+}
+
+# Slope of the line through two points (vertical lines yield 0).
+fn geom_slope(x1, y1, x2, y2) {
+    if x2 == x1 {
+        return 0
+    }
+    return (y2 - y1 + 0.0) / (x2 - x1 + 0.0)
+}
+
+# Midpoint coordinate on one axis.
+fn geom_mid(a, b) {
+    return (a + b + 0.0) / 2
+}
+
+# Linear interpolation between a and b at fraction t.
+fn geom_lerp(a, b, t) {
+    return a + (b - a) * (t + 0.0)
+}
+
+# Arithmetic mean of two values.
+fn geom_avg2(a, b) {
+    return (a + b + 0.0) / 2
+}
+
+# Degrees to radians.
+fn geom_deg_to_rad(d) {
+    return d * geom_pi() / 180
+}
+
+# Radians to degrees.
+fn geom_rad_to_deg(r) {
+    return r * 180 / geom_pi()
+}
+
+# 1 when the point (x, y) is inside or on the circle
+# centered (cx, cy) with radius r.
+fn geom_in_circle(cx, cy, r, x, y) {
+    if geom_dist2(cx, cy, x, y) <= r * r {
+        return 1
+    }
+    return 0
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# Float checks compare against known values with a tolerance;
+# each prints `ok <name>` or `fail <name>`.
+# ------------------------------------------------------------
+
+fn geom_t_sqrt() {
+    if geom_abs(geom_sqrt(2) - 1.4142135623730951) < 0.000001 and geom_sqrt(9) == 3 and geom_sqrt(0) == 0 {
+        echo("ok sqrt")
+        return 1
+    }
+    echo("fail sqrt")
+    return 0
+}
+
+fn geom_t_dist() {
+    if geom_dist(0, 0, 3, 4) == 5 and geom_dist2(0, 0, 3, 4) == 25 and geom_abs(geom_dist(1, 1, 4, 5) - 5) < 0.000001 {
+        echo("ok dist")
+        return 1
+    }
+    echo("fail dist")
+    return 0
+}
+
+fn geom_t_hypot() {
+    if geom_hypot(3, 4) == 5 and geom_abs(geom_hypot(1, 1) - 1.4142135623730951) < 0.000001 {
+        echo("ok hypot")
+        return 1
+    }
+    echo("fail hypot")
+    return 0
+}
+
+fn geom_t_circle() {
+    if geom_abs(geom_area_circle(2) - 12.566370614359172) < 0.00001 and geom_abs(geom_circum_circle(1) - 6.283185307179586) < 0.00001 {
+        echo("ok circle")
+        return 1
+    }
+    echo("fail circle")
+    return 0
+}
+
+fn geom_t_rect() {
+    if geom_area_rect(3, 4) == 12 and geom_perim_rect(3, 4) == 14 and geom_area_rect(2.5, 4) == 10 {
+        echo("ok rect")
+        return 1
+    }
+    echo("fail rect")
+    return 0
+}
+
+fn geom_t_tri() {
+    if geom_area_tri(6, 4) == 12 and geom_abs(geom_area_heron(3, 4, 5) - 6) < 0.00001 and geom_area_heron(1, 2, 10) == 0 and geom_abs(geom_area_heron(2, 2, 2) - 1.7320508) < 0.00001 {
+        echo("ok tri")
+        return 1
+    }
+    echo("fail tri")
+    return 0
+}
+
+fn geom_t_volume() {
+    if geom_abs(geom_volume_sphere(3) - 113.09733552923255) < 0.0001 and geom_volume_box(2, 3, 4) == 24 {
+        echo("ok volume")
+        return 1
+    }
+    echo("fail volume")
+    return 0
+}
+
+fn geom_t_slope_mid() {
+    if geom_slope(0, 0, 2, 1) == 0.5 and geom_slope(1, 1, 1, 9) == 0 and geom_mid(2, 4) == 3 and geom_mid(1, 2) == 1.5 {
+        echo("ok slope_mid")
+        return 1
+    }
+    echo("fail slope_mid")
+    return 0
+}
+
+fn geom_t_lerp_avg() {
+    if geom_lerp(0, 10, 0.25) == 2.5 and geom_lerp(10, 20, 0) == 10 and geom_lerp(10, 20, 1) == 20 and geom_avg2(3, 4) == 3.5 {
+        echo("ok lerp_avg")
+        return 1
+    }
+    echo("fail lerp_avg")
+    return 0
+}
+
+fn geom_t_degrees() {
+    if geom_abs(geom_deg_to_rad(180) - geom_pi()) < 0.0000001 and geom_abs(geom_rad_to_deg(geom_pi()) - 180) < 0.000001 and geom_abs(geom_rad_to_deg(geom_pi() / 2) - 90) < 0.000001 {
+        echo("ok degrees")
+        return 1
+    }
+    echo("fail degrees")
+    return 0
+}
+
+fn geom_t_in_circle() {
+    if geom_in_circle(0, 0, 5, 3, 4) == 1 and geom_in_circle(0, 0, 5, 6, 8) == 0 and geom_in_circle(0, 0, 5, 5, 0) == 1 {
+        echo("ok in_circle")
+        return 1
+    }
+    echo("fail in_circle")
+    return 0
+}
+
+geom_t_sqrt()
+geom_t_dist()
+geom_t_hypot()
+geom_t_circle()
+geom_t_rect()
+geom_t_tri()
+geom_t_volume()
+geom_t_slope_mid()
+geom_t_lerp_avg()
+geom_t_degrees()
+geom_t_in_circle()
+echo("geom selftest done")

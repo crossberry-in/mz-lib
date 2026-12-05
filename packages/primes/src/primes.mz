@@ -1,0 +1,287 @@
+# ============================================================
+# primes 1.0.0 — prime number utilities for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `primes_` and take/return Numbers.
+# Running this file (or its .mzx artifact) executes the built-in
+# selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# 1 when n is prime (trial division on the 6k+-1 wheel).
+fn primes_is_prime(n) {
+    if n < 2 {
+        return 0
+    }
+    if n < 4 {
+        return 1
+    }
+    if n % 2 == 0 {
+        return 0
+    }
+    if n % 3 == 0 {
+        return 0
+    }
+    i = 5
+    while i * i <= n {
+        if n % i == 0 {
+            return 0
+        }
+        j = i + 2
+        if j * j <= n and n % j == 0 {
+            return 0
+        }
+        i += 6
+    }
+    return 1
+}
+
+# Smallest prime strictly greater than n (n < 2 yields 2).
+fn primes_next_prime(n) {
+    candidate = n + 1
+    if candidate < 2 {
+        candidate = 2
+    }
+    while primes_is_prime(candidate) == 0 {
+        candidate += 1
+    }
+    return candidate
+}
+
+# nth prime, 1-indexed: primes_nth_prime(1) == 2. n < 1 yields 0.
+fn primes_nth_prime(n) {
+    if n < 1 {
+        return 0
+    }
+    candidate = 1
+    seen = 0
+    while seen < n {
+        candidate += 1
+        if primes_is_prime(candidate) == 1 {
+            seen += 1
+        }
+    }
+    return candidate
+}
+
+# Count of primes strictly below n.
+fn primes_count_below(n) {
+    count = 0
+    i = 2
+    while i < n {
+        if primes_is_prime(i) == 1 {
+            count += 1
+        }
+        i += 1
+    }
+    return count
+}
+
+# Sum of all primes strictly below n.
+fn primes_sum_below(n) {
+    sum = 0
+    i = 2
+    while i < n {
+        if primes_is_prime(i) == 1 {
+            sum += i
+        }
+        i += 1
+    }
+    return sum
+}
+
+# Number of twin prime pairs (p, p+2) with both members prime
+# and strictly below n.
+fn primes_twin_pairs_below(n) {
+    count = 0
+    p = 2
+    while p + 2 < n {
+        if primes_is_prime(p) == 1 and primes_is_prime(p + 2) == 1 {
+            count += 1
+        }
+        p += 1
+    }
+    return count
+}
+
+# Smallest prime p such that p and n-p are both prime, for even
+# n > 2 (Goldbach). 0 when none exists or n is not even > 2.
+fn primes_goldbach_pair(n) {
+    if n < 4 or n % 2 != 0 {
+        return 0
+    }
+    p = 2
+    while p <= n / 2 {
+        if primes_is_prime(p) == 1 and primes_is_prime(n - p) == 1 {
+            return p
+        }
+        p += 1
+    }
+    return 0
+}
+
+# (a * b) % m without overflow, for 0 <= a, b < m < 2^62.
+fn primes_mulmod(a, b, m) {
+    if m == 1 {
+        return 0
+    }
+    acc = 0
+    a = a % m
+    b = b % m
+    while b > 0 {
+        if b % 2 == 1 {
+            acc = (acc + a) % m
+        }
+        a = (a + a) % m
+        b = b / 2
+    }
+    return acc
+}
+
+# Lucas-Lehmer test for Mersenne primes: returns 1 when
+# 2^p - 1 is prime, 0 when composite. Valid for prime
+# exponents 2 <= p <= 59 (M fits in a 64-bit signed integer).
+fn primes_lucas_lehmer(p) {
+    if p == 2 {
+        return 1
+    }
+    if p < 2 or p > 59 {
+        return 0
+    }
+    # M = 2^p - 1, built by doubling to stay in range.
+    m = 1
+    i = 0
+    while i < p {
+        m = m * 2
+        i += 1
+    }
+    m = m - 1
+    if primes_is_prime(p) == 0 {
+        return 0
+    }
+    s = 4
+    round = 0
+    while round < p - 2 {
+        s = primes_mulmod(s, s, m) - 2
+        if s < 0 {
+            s = s + m
+        }
+        round += 1
+    }
+    if s == 0 {
+        return 1
+    }
+    return 0
+}
+
+# Count of Mersenne prime exponents p in [2, max_p] with
+# primes_lucas_lehmer(p) == 1.
+fn primes_mersenne_count(max_p) {
+    count = 0
+    p = 2
+    while p <= max_p {
+        if primes_lucas_lehmer(p) == 1 {
+            count += 1
+        }
+        p += 1
+    }
+    return count
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# One check function per feature keeps every function inside the
+# compiler's 256-slot budget; each prints `ok <name>` or `fail <name>`.
+# ------------------------------------------------------------
+
+fn primes_t_is_prime() {
+    if primes_is_prime(2) == 1 and primes_is_prime(3) == 1 and primes_is_prime(97) == 1 and primes_is_prime(7919) == 1 and primes_is_prime(1) == 0 and primes_is_prime(0) == 0 and primes_is_prime(4) == 0 and primes_is_prime(91) == 0 and primes_is_prime(7917) == 0 {
+        echo("ok is_prime")
+        return 1
+    }
+    echo("fail is_prime")
+    return 0
+}
+
+fn primes_t_next_prime() {
+    if primes_next_prime(10) == 11 and primes_next_prime(97) == 101 and primes_next_prime(0) == 2 and primes_next_prime(1) == 2 {
+        echo("ok next_prime")
+        return 1
+    }
+    echo("fail next_prime")
+    return 0
+}
+
+fn primes_t_nth_prime() {
+    if primes_nth_prime(1) == 2 and primes_nth_prime(5) == 11 and primes_nth_prime(10) == 29 and primes_nth_prime(100) == 541 and primes_nth_prime(0) == 0 {
+        echo("ok nth_prime")
+        return 1
+    }
+    echo("fail nth_prime")
+    return 0
+}
+
+fn primes_t_count_below() {
+    if primes_count_below(20) == 8 and primes_count_below(10) == 4 and primes_count_below(2) == 0 and primes_count_below(100) == 25 {
+        echo("ok count_below")
+        return 1
+    }
+    echo("fail count_below")
+    return 0
+}
+
+fn primes_t_sum_below() {
+    if primes_sum_below(10) == 17 and primes_sum_below(20) == 77 and primes_sum_below(2) == 0 {
+        echo("ok sum_below")
+        return 1
+    }
+    echo("fail sum_below")
+    return 0
+}
+
+fn primes_t_twin_pairs() {
+    if primes_twin_pairs_below(20) == 4 and primes_twin_pairs_below(100) == 8 and primes_twin_pairs_below(6) == 1 and primes_twin_pairs_below(5) == 0 {
+        echo("ok twin_pairs_below")
+        return 1
+    }
+    echo("fail twin_pairs_below")
+    return 0
+}
+
+fn primes_t_goldbach() {
+    if primes_goldbach_pair(28) == 5 and primes_goldbach_pair(4) == 2 and primes_goldbach_pair(10) == 3 and primes_goldbach_pair(9) == 0 and primes_goldbach_pair(2) == 0 {
+        echo("ok goldbach_pair")
+        return 1
+    }
+    echo("fail goldbach_pair")
+    return 0
+}
+
+fn primes_t_lucas_lehmer() {
+    if primes_lucas_lehmer(2) == 1 and primes_lucas_lehmer(3) == 1 and primes_lucas_lehmer(5) == 1 and primes_lucas_lehmer(7) == 1 and primes_lucas_lehmer(13) == 1 and primes_lucas_lehmer(11) == 0 and primes_lucas_lehmer(2 + 7) == 0 {
+        echo("ok lucas_lehmer")
+        return 1
+    }
+    echo("fail lucas_lehmer")
+    return 0
+}
+
+fn primes_t_mersenne_count() {
+    # Known Mersenne prime exponents up to 31: 2, 3, 5, 7, 13, 17, 19, 31.
+    if primes_mersenne_count(31) == 8 and primes_mersenne_count(10) == 4 {
+        echo("ok mersenne_count")
+        return 1
+    }
+    echo("fail mersenne_count")
+    return 0
+}
+
+primes_t_is_prime()
+primes_t_next_prime()
+primes_t_nth_prime()
+primes_t_count_below()
+primes_t_sum_below()
+primes_t_twin_pairs()
+primes_t_goldbach()
+primes_t_lucas_lehmer()
+primes_t_mersenne_count()
+echo("primes selftest done")

@@ -1,0 +1,17 @@
+[package]
+name = "primes"
+version = "1.0.0"
+description = "Prime number utilities for the Mozhi 3.12 native scalar profile: primality, nth/next prime, counting, twins, Goldbach pairs and Lucas-Lehmer Mersenne testing."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/primes.mz"
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

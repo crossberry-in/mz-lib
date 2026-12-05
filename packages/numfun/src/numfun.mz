@@ -1,0 +1,327 @@
+# ============================================================
+# numfun 1.0.0 — number-theory & recreational math, Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `numfun_` and take/return Numbers.
+# Running this file (or its .mzx artifact) executes the built-in
+# selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Absolute value.
+fn numfun_abs(n) {
+    if n < 0 {
+        return -n
+    }
+    return n
+}
+
+# Collatz trajectory length: number of steps for n to reach 1
+# under n/2 (even) and 3n+1 (odd). n < 1 yields 0.
+fn numfun_collatz_len(n) {
+    if n < 1 {
+        return 0
+    }
+    steps = 0
+    while n != 1 {
+        if n % 2 == 0 {
+            n = n / 2
+        } else {
+            n = 3 * n + 1
+        }
+        steps += 1
+    }
+    return steps
+}
+
+# Largest value seen on the Collatz trajectory of n (>= 1).
+fn numfun_collatz_peak(n) {
+    if n < 1 {
+        return 0
+    }
+    peak = n
+    while n != 1 {
+        if n % 2 == 0 {
+            n = n / 2
+        } else {
+            n = 3 * n + 1
+        }
+        if n > peak {
+            peak = n
+        }
+    }
+    return peak
+}
+
+# Sum of squares of decimal digits.
+fn numfun_digit_square_sum(n) {
+    n = numfun_abs(n)
+    sum = 0
+    if n == 0 {
+        return 0
+    }
+    while n > 0 {
+        d = n % 10
+        sum += d * d
+        n = n / 10
+    }
+    return sum
+}
+
+# 1 when n is a happy number (iterating digit-square-sums
+# reaches 1), else 0. n <= 0 yields 0.
+fn numfun_is_happy(n) {
+    if n < 1 {
+        return 0
+    }
+    i = 0
+    while n != 1 and i < 64 {
+        n = numfun_digit_square_sum(n)
+        i += 1
+    }
+    if n == 1 {
+        return 1
+    }
+    return 0
+}
+
+# 1 when n equals the sum of its digits each raised to the
+# power of the digit count (Armstrong / narcissistic number).
+fn numfun_is_armstrong(n) {
+    if n < 1 {
+        return 0
+    }
+    digits = 0
+    t = n
+    while t > 0 {
+        digits += 1
+        t = t / 10
+    }
+    sum = 0
+    t = n
+    while t > 0 {
+        d = t % 10
+        p = 1
+        i = 0
+        while i < digits {
+            p = p * d
+            i += 1
+        }
+        sum += p
+        t = t / 10
+    }
+    if sum == n {
+        return 1
+    }
+    return 0
+}
+
+# Sum of all positive divisors of n including n (n < 1 yields 0).
+fn numfun_divisor_sum(n) {
+    if n < 1 {
+        return 0
+    }
+    sum = 0
+    i = 1
+    while i * i <= n {
+        if n % i == 0 {
+            sum += i
+            j = n / i
+            if j != i {
+                sum += j
+            }
+        }
+        i += 1
+    }
+    return sum
+}
+
+# Count of positive divisors of n (n < 1 yields 0).
+fn numfun_divisor_count(n) {
+    if n < 1 {
+        return 0
+    }
+    count = 0
+    i = 1
+    while i * i <= n {
+        if n % i == 0 {
+            count += 1
+            j = n / i
+            if j != i {
+                count += 1
+            }
+        }
+        i += 1
+    }
+    return count
+}
+
+# 1 when n is a perfect number: sum of proper divisors equals n.
+fn numfun_is_perfect(n) {
+    if n < 2 {
+        return 0
+    }
+    if numfun_divisor_sum(n) == 2 * n {
+        return 1
+    }
+    return 0
+}
+
+# 1 when n is abundant (proper divisor sum exceeds n).
+fn numfun_is_abundant(n) {
+    if n < 2 {
+        return 0
+    }
+    if numfun_divisor_sum(n) > 2 * n {
+        return 1
+    }
+    return 0
+}
+
+# 1 when n is deficient (proper divisor sum below n).
+fn numfun_is_deficient(n) {
+    if n < 2 {
+        return 0
+    }
+    if numfun_divisor_sum(n) < 2 * n {
+        return 1
+    }
+    return 0
+}
+
+# 1 when n is prime-smooth in the small sense used here:
+# n > 1 and its largest prime factor is at most 7
+# (7-smooth / "highly composite friendly" check).
+fn numfun_is_7_smooth(n) {
+    if n < 1 {
+        return 0
+    }
+    if n == 1 {
+        return 1
+    }
+    i = 2
+    while i <= 7 {
+        while n % i == 0 {
+            n = n / i
+        }
+        i += 1
+    }
+    if n == 1 {
+        return 1
+    }
+    return 0
+}
+
+# Digital root: repeated digit sum until a single digit
+# remains (0 for n <= 0).
+fn numfun_digital_root(n) {
+    if n < 1 {
+        return 0
+    }
+    while n >= 10 {
+        sum = 0
+        while n > 0 {
+            sum += n % 10
+            n = n / 10
+        }
+        n = sum
+    }
+    return n
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# One check function per feature keeps every function inside the
+# compiler's 256-slot budget; each prints `ok <name>` or `fail <name>`.
+# ------------------------------------------------------------
+
+fn numfun_t_collatz() {
+    if numfun_collatz_len(1) == 0 and numfun_collatz_len(2) == 1 and numfun_collatz_len(6) == 8 and numfun_collatz_len(27) == 111 and numfun_collatz_len(0) == 0 {
+        echo("ok collatz_len")
+        return 1
+    }
+    echo("fail collatz_len")
+    return 0
+}
+
+fn numfun_t_collatz_peak() {
+    if numfun_collatz_peak(1) == 1 and numfun_collatz_peak(6) == 16 and numfun_collatz_peak(27) == 9232 and numfun_collatz_peak(0) == 0 {
+        echo("ok collatz_peak")
+        return 1
+    }
+    echo("fail collatz_peak")
+    return 0
+}
+
+fn numfun_t_happy() {
+    if numfun_is_happy(1) == 1 and numfun_is_happy(7) == 1 and numfun_is_happy(19) == 1 and numfun_is_happy(2) == 0 and numfun_is_happy(4) == 0 {
+        echo("ok is_happy")
+        return 1
+    }
+    echo("fail is_happy")
+    return 0
+}
+
+fn numfun_t_armstrong() {
+    if numfun_is_armstrong(153) == 1 and numfun_is_armstrong(370) == 1 and numfun_is_armstrong(371) == 1 and numfun_is_armstrong(407) == 1 and numfun_is_armstrong(154) == 0 and numfun_is_armstrong(10) == 0 {
+        echo("ok is_armstrong")
+        return 1
+    }
+    echo("fail is_armstrong")
+    return 0
+}
+
+fn numfun_t_divisors() {
+    if numfun_divisor_sum(12) == 28 and numfun_divisor_sum(7) == 8 and numfun_divisor_count(12) == 6 and numfun_divisor_count(7) == 2 and numfun_divisor_count(36) == 9 {
+        echo("ok divisors")
+        return 1
+    }
+    echo("fail divisors")
+    return 0
+}
+
+fn numfun_t_perfect() {
+    if numfun_is_perfect(6) == 1 and numfun_is_perfect(28) == 1 and numfun_is_perfect(496) == 1 and numfun_is_perfect(12) == 0 and numfun_is_perfect(1) == 0 {
+        echo("ok is_perfect")
+        return 1
+    }
+    echo("fail is_perfect")
+    return 0
+}
+
+fn numfun_t_abundant_deficient() {
+    if numfun_is_abundant(12) == 1 and numfun_is_abundant(18) == 1 and numfun_is_abundant(7) == 0 and numfun_is_deficient(7) == 1 and numfun_is_deficient(8) == 1 and numfun_is_deficient(12) == 0 {
+        echo("ok abundant_deficient")
+        return 1
+    }
+    echo("fail abundant_deficient")
+    return 0
+}
+
+fn numfun_t_smooth() {
+    if numfun_is_7_smooth(1) == 1 and numfun_is_7_smooth(8) == 1 and numfun_is_7_smooth(210) == 1 and numfun_is_7_smooth(11) == 0 and numfun_is_7_smooth(22) == 0 {
+        echo("ok is_7_smooth")
+        return 1
+    }
+    echo("fail is_7_smooth")
+    return 0
+}
+
+fn numfun_t_digital_root() {
+    if numfun_digital_root(9) == 9 and numfun_digital_root(10) == 1 and numfun_digital_root(99) == 9 and numfun_digital_root(12345) == 6 and numfun_digital_root(0) == 0 {
+        echo("ok digital_root")
+        return 1
+    }
+    echo("fail digital_root")
+    return 0
+}
+
+numfun_t_collatz()
+numfun_t_collatz_peak()
+numfun_t_happy()
+numfun_t_armstrong()
+numfun_t_divisors()
+numfun_t_perfect()
+numfun_t_abundant_deficient()
+numfun_t_smooth()
+numfun_t_digital_root()
+echo("numfun selftest done")

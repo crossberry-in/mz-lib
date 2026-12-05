@@ -1,0 +1,17 @@
+[package]
+name = "numfun"
+version = "1.0.0"
+description = "Number-theory and recreational math for the Mozhi 3.12 native scalar profile: Collatz, happy/Armstrong/perfect numbers, divisor sums, 7-smooth checks, digital roots."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/numfun.mz"
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

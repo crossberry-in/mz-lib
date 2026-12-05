@@ -1,0 +1,479 @@
+# ============================================================
+# mathx 1.0.0 — extended math utilities for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `mathx_` and take/return Numbers.
+# Running this file (or its .mzx artifact) executes the
+# built-in selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Absolute value.
+fn mathx_abs(x) {
+    if x < 0 {
+        return -x
+    }
+    return x
+}
+
+# Larger of two numbers.
+fn mathx_max2(a, b) {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+# Smaller of two numbers.
+fn mathx_min2(a, b) {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+# Sign: -1, 0 or 1.
+fn mathx_sign(x) {
+    if x > 0 {
+        return 1
+    }
+    if x < 0 {
+        return -1
+    }
+    return 0
+}
+
+# Clamp x into the inclusive range [lo, hi].
+fn mathx_clamp(x, lo, hi) {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+
+# Greatest common divisor (Euclid; negatives folded to abs).
+fn mathx_gcd(a, b) {
+    a = mathx_abs(a)
+    b = mathx_abs(b)
+    while b != 0 {
+        t = b
+        b = a % b
+        a = t
+    }
+    return a
+}
+
+# Least common multiple (0 for any zero input).
+fn mathx_lcm(a, b) {
+    if a == 0 or b == 0 {
+        return 0
+    }
+    g = mathx_gcd(a, b)
+    return mathx_abs(a / g * b)
+}
+
+# Integer square root: floor(sqrt(n)) for n >= 0, accurate for
+# every n that fits in a 64-bit signed integer.
+fn mathx_isqrt(n) {
+    if n <= 0 {
+        return 0
+    }
+    lo = 0
+    hi = 3037000499
+    while lo < hi {
+        mid = (lo + hi + 1) / 2
+        if mid * mid <= n {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    return lo
+}
+
+# 1 when n is a perfect square (n >= 0), else 0.
+fn mathx_is_perfect_square(n) {
+    if n < 0 {
+        return 0
+    }
+    r = mathx_isqrt(n)
+    if r * r == n {
+        return 1
+    }
+    return 0
+}
+
+# Integer power base^exp for exp >= 0 (exp < 0 yields 0).
+# Overflow promotes to float automatically, like all Mozhi
+# scalar arithmetic.
+fn mathx_ipow(base, exp) {
+    if exp < 0 {
+        return 0
+    }
+    result = 1
+    b = base
+    e = exp
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b
+        }
+        e = e / 2
+        if e > 0 {
+            b = b * b
+        }
+    }
+    return result
+}
+
+# (a * b) % m without overflow, for 0 <= a, b < m < 2^62.
+fn mathx_mulmod(a, b, m) {
+    if m == 1 {
+        return 0
+    }
+    acc = 0
+    a = a % m
+    b = b % m
+    while b > 0 {
+        if b % 2 == 1 {
+            acc = (acc + a) % m
+        }
+        a = (a + a) % m
+        b = b / 2
+    }
+    return acc
+}
+
+# Modular exponentiation base^exp % mod (exp >= 0, mod >= 1).
+fn mathx_mod_pow(base, exp, mod) {
+    if mod == 1 {
+        return 0
+    }
+    if exp < 0 {
+        return 0
+    }
+    result = 1
+    b = base % mod
+    e = exp
+    while e > 0 {
+        if e % 2 == 1 {
+            result = mathx_mulmod(result, b, mod)
+        }
+        e = e / 2
+        if e > 0 {
+            b = mathx_mulmod(b, b, mod)
+        }
+    }
+    return result
+}
+
+# Number of decimal digits of |n| (0 has one digit).
+fn mathx_digit_count(n) {
+    n = mathx_abs(n)
+    if n < 10 {
+        return 1
+    }
+    count = 0
+    while n > 0 {
+        count += 1
+        n = n / 10
+    }
+    return count
+}
+
+# Sum of decimal digits of |n|.
+fn mathx_digit_sum(n) {
+    n = mathx_abs(n)
+    sum = 0
+    if n == 0 {
+        return 0
+    }
+    while n > 0 {
+        sum += n % 10
+        n = n / 10
+    }
+    return sum
+}
+
+# Product of decimal digits of |n|.
+fn mathx_digit_product(n) {
+    n = mathx_abs(n)
+    if n == 0 {
+        return 0
+    }
+    product = 1
+    while n > 0 {
+        product = product * (n % 10)
+        n = n / 10
+    }
+    return product
+}
+
+# Decimal digit reversal of |n| (1234 -> 4321).
+fn mathx_reverse_digits(n) {
+    n = mathx_abs(n)
+    rev = 0
+    while n > 0 {
+        rev = rev * 10 + n % 10
+        n = n / 10
+    }
+    return rev
+}
+
+# 1 when |n| reads the same forwards and backwards.
+fn mathx_is_palindrome_number(n) {
+    n = mathx_abs(n)
+    if n == mathx_reverse_digits(n) {
+        return 1
+    }
+    return 0
+}
+
+# Factorial: n! for n >= 0 (n < 0 yields 0). Exact through 20!,
+# beyond that floats take over by promotion.
+fn mathx_factorial(n) {
+    if n < 0 {
+        return 0
+    }
+    result = 1
+    i = 2
+    while i <= n {
+        result = result * i
+        i += 1
+    }
+    return result
+}
+
+# Iterative Fibonacci: fib(0)=0, fib(1)=1, fib(2)=1, ...
+fn mathx_fib(n) {
+    if n < 0 {
+        return 0
+    }
+    a = 0
+    b = 1
+    i = 0
+    while i < n {
+        t = a + b
+        a = b
+        b = t
+        i += 1
+    }
+    return a
+}
+
+# nth triangular number 1+2+...+n (n < 0 yields 0).
+fn mathx_triangular(n) {
+    if n < 0 {
+        return 0
+    }
+    return n * (n + 1) / 2
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# One check function per feature keeps every function inside the
+# compiler's 256-slot budget; each prints `ok <name>` or `fail <name>`.
+# ------------------------------------------------------------
+
+fn mathx_t_abs() {
+    if mathx_abs(-7) == 7 and mathx_abs(7) == 7 and mathx_abs(0) == 0 {
+        echo("ok abs")
+        return 1
+    }
+    echo("fail abs")
+    return 0
+}
+
+fn mathx_t_max2() {
+    if mathx_max2(3, 9) == 9 and mathx_max2(-1, -5) == -1 {
+        echo("ok max2")
+        return 1
+    }
+    echo("fail max2")
+    return 0
+}
+
+fn mathx_t_min2() {
+    if mathx_min2(3, 9) == 3 and mathx_min2(-2, 5) == -2 {
+        echo("ok min2")
+        return 1
+    }
+    echo("fail min2")
+    return 0
+}
+
+fn mathx_t_sign() {
+    if mathx_sign(-3) == -1 and mathx_sign(0) == 0 and mathx_sign(42) == 1 {
+        echo("ok sign")
+        return 1
+    }
+    echo("fail sign")
+    return 0
+}
+
+fn mathx_t_clamp() {
+    if mathx_clamp(15, 0, 10) == 10 and mathx_clamp(-5, 0, 10) == 0 and mathx_clamp(7, 0, 10) == 7 {
+        echo("ok clamp")
+        return 1
+    }
+    echo("fail clamp")
+    return 0
+}
+
+fn mathx_t_gcd() {
+    if mathx_gcd(12, 18) == 6 and mathx_gcd(17, 5) == 1 and mathx_gcd(0, 8) == 8 {
+        echo("ok gcd")
+        return 1
+    }
+    echo("fail gcd")
+    return 0
+}
+
+fn mathx_t_lcm() {
+    if mathx_lcm(4, 6) == 12 and mathx_lcm(21, 6) == 42 and mathx_lcm(0, 5) == 0 {
+        echo("ok lcm")
+        return 1
+    }
+    echo("fail lcm")
+    return 0
+}
+
+fn mathx_t_isqrt() {
+    if mathx_isqrt(0) == 0 and mathx_isqrt(1) == 1 and mathx_isqrt(15) == 3 and mathx_isqrt(16) == 4 and mathx_isqrt(17) == 4 {
+        echo("ok isqrt")
+        return 1
+    }
+    echo("fail isqrt")
+    return 0
+}
+
+fn mathx_t_isqrt_large() {
+    if mathx_isqrt(99980001) == 9999 and mathx_isqrt(9223372030926249001) == 3037000499 {
+        echo("ok isqrt large")
+        return 1
+    }
+    echo("fail isqrt large")
+    return 0
+}
+
+fn mathx_t_perfect_square() {
+    if mathx_is_perfect_square(25) == 1 and mathx_is_perfect_square(26) == 0 and mathx_is_perfect_square(0) == 1 {
+        echo("ok is_perfect_square")
+        return 1
+    }
+    echo("fail is_perfect_square")
+    return 0
+}
+
+fn mathx_t_ipow() {
+    if mathx_ipow(2, 10) == 1024 and mathx_ipow(5, 0) == 1 and mathx_ipow(3, 4) == 81 and mathx_ipow(7, -1) == 0 {
+        echo("ok ipow")
+        return 1
+    }
+    echo("fail ipow")
+    return 0
+}
+
+fn mathx_t_mod_pow() {
+    if mathx_mod_pow(7, 3, 5) == 3 and mathx_mod_pow(2, 10, 1000) == 24 and mathx_mod_pow(5, 0, 13) == 1 {
+        echo("ok mod_pow")
+        return 1
+    }
+    echo("fail mod_pow")
+    return 0
+}
+
+fn mathx_t_digit_count() {
+    if mathx_digit_count(12345) == 5 and mathx_digit_count(0) == 1 and mathx_digit_count(-987654) == 6 {
+        echo("ok digit_count")
+        return 1
+    }
+    echo("fail digit_count")
+    return 0
+}
+
+fn mathx_t_digit_sum() {
+    if mathx_digit_sum(12345) == 15 and mathx_digit_sum(0) == 0 and mathx_digit_sum(-91) == 10 {
+        echo("ok digit_sum")
+        return 1
+    }
+    echo("fail digit_sum")
+    return 0
+}
+
+fn mathx_t_digit_product() {
+    if mathx_digit_product(456) == 120 and mathx_digit_product(0) == 0 {
+        echo("ok digit_product")
+        return 1
+    }
+    echo("fail digit_product")
+    return 0
+}
+
+fn mathx_t_reverse_digits() {
+    if mathx_reverse_digits(1234) == 4321 and mathx_reverse_digits(-120) == 21 {
+        echo("ok reverse_digits")
+        return 1
+    }
+    echo("fail reverse_digits")
+    return 0
+}
+
+fn mathx_t_palindrome() {
+    if mathx_is_palindrome_number(12321) == 1 and mathx_is_palindrome_number(1234) == 0 and mathx_is_palindrome_number(-121) == 1 {
+        echo("ok is_palindrome_number")
+        return 1
+    }
+    echo("fail is_palindrome_number")
+    return 0
+}
+
+fn mathx_t_factorial() {
+    if mathx_factorial(0) == 1 and mathx_factorial(5) == 120 and mathx_factorial(10) == 3628800 and mathx_factorial(-3) == 0 {
+        echo("ok factorial")
+        return 1
+    }
+    echo("fail factorial")
+    return 0
+}
+
+fn mathx_t_fib() {
+    if mathx_fib(0) == 0 and mathx_fib(1) == 1 and mathx_fib(2) == 1 and mathx_fib(10) == 55 and mathx_fib(20) == 6765 {
+        echo("ok fib")
+        return 1
+    }
+    echo("fail fib")
+    return 0
+}
+
+fn mathx_t_triangular() {
+    if mathx_triangular(4) == 10 and mathx_triangular(1) == 1 and mathx_triangular(-2) == 0 {
+        echo("ok triangular")
+        return 1
+    }
+    echo("fail triangular")
+    return 0
+}
+
+mathx_t_abs()
+mathx_t_max2()
+mathx_t_min2()
+mathx_t_sign()
+mathx_t_clamp()
+mathx_t_gcd()
+mathx_t_lcm()
+mathx_t_isqrt()
+mathx_t_isqrt_large()
+mathx_t_perfect_square()
+mathx_t_ipow()
+mathx_t_mod_pow()
+mathx_t_digit_count()
+mathx_t_digit_sum()
+mathx_t_digit_product()
+mathx_t_reverse_digits()
+mathx_t_palindrome()
+mathx_t_factorial()
+mathx_t_fib()
+mathx_t_triangular()
+echo("mathx selftest done")

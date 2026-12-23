@@ -1,0 +1,19 @@
+[package]
+name = "finance"
+version = "1.0.0"
+description = "Personal-finance math for the Mozhi 3.12 native scalar profile: compound growth, loan payments and balances, effective rates, ROI and CAGR."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/finance.mz"
+category = "Math"
+tags = ["finance", "compound-interest", "loans", "growth"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

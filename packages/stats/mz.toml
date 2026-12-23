@@ -1,0 +1,19 @@
+[package]
+name = "stats"
+version = "1.0.0"
+description = "Scalar statistics for the Mozhi 3.12 native profile: means, median, mode, variance, weighted estimators, z-scores and gaussian CDF/PDF."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/stats.mz"
+category = "Math"
+tags = ["statistics", "variance", "gaussian", "mean", "zscore"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

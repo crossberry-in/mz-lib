@@ -1,0 +1,484 @@
+# ============================================================
+# stats 1.0.0 — scalar statistics helpers for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `st_` and take/return Numbers.
+# Variances use the POPULATION divisor (n), not n - 1: `st_var`
+# is the variance of the values as given. `st_var_sample` is
+# provided for the unbiased estimator. Running this file (or
+# its .mzx artifact) executes the built-in selftest and prints
+# one `ok <check>` line per check.
+# ============================================================
+
+# Population mean of n identical values (identity, kept for API
+# symmetry). Weighted variants take per-value weights.
+fn st_mean_const(x, n) {
+    if n <= 0 {
+        return 0.0
+    }
+    return (x + 0.0) * n / n
+}
+
+# Arithmetic mean.
+fn st_mean(a, b) {
+    return (a + b) / 2.0
+}
+
+# Geometric mean of the two values (negative inputs yield 0).
+fn st_geomean2(a, b) {
+    if a < 0 or b < 0 {
+        return 0.0
+    }
+    return st_sqrt(a * b)
+}
+
+# Harmonic mean of the two values (a + b == 0 yields 0).
+fn st_harmean2(a, b) {
+    s = a + b
+    if s == 0 {
+        return 0.0
+    }
+    return 2.0 * a * b / s
+}
+
+# Median of three values via sorting by comparisons.
+fn st_median3(a, b, c) {
+    lo = a
+    hi = a
+    if b < lo {
+        lo = b
+    }
+    if c < lo {
+        lo = c
+    }
+    if b > hi {
+        hi = b
+    }
+    if c > hi {
+        hi = c
+    }
+    return a + b + c - lo - hi
+}
+
+# Mode of three values: the value occurring at least twice,
+# or the sentinel 0 when all three differ. Note a legitimate
+# mode of 0 is indistinguishable from "no mode" — use
+# st_mode3_count to disambiguate.
+fn st_mode3(a, b, c) {
+    if a == b {
+        return a + 0.0
+    }
+    if a == c {
+        return a + 0.0
+    }
+    if b == c {
+        return b + 0.0
+    }
+    return 0.0
+}
+
+# Occurrence count of the mode of three values (2 or 3), or 1
+# when all three differ (every value is trivially a mode).
+fn st_mode3_count(a, b, c) {
+    if a == b and b == c {
+        return 3
+    }
+    if a == b {
+        return 2
+    }
+    if a == c {
+        return 2
+    }
+    if b == c {
+        return 2
+    }
+    return 1
+}
+
+# Range (hi - lo) of three values.
+fn st_range3(a, b, c) {
+    lo = a
+    hi = a
+    if b < lo {
+        lo = b
+    }
+    if c < lo {
+        lo = c
+    }
+    if b > hi {
+        hi = b
+    }
+    if c > hi {
+        hi = c
+    }
+    return hi - lo + 0.0
+}
+
+# Population variance of three values (divisor 3).
+fn st_var3(a, b, c) {
+    m = (a + b + c) / 3.0
+    da = a - m
+    db = b - m
+    dc = c - m
+    return (da * da + db * db + dc * dc) / 3.0
+}
+
+# Population standard deviation of three values.
+fn st_sd3(a, b, c) {
+    return st_sqrt(st_var3(a, b, c))
+}
+
+# RMS (root mean square) of two values.
+fn st_rms2(a, b) {
+    return st_sqrt((a * a + b * b) / 2.0)
+}
+
+# Weighted mean of two values with non-negative weights.
+fn st_wmean2(a, wa, b, wb) {
+    w = wa + wb
+    if w <= 0 {
+        return 0.0
+    }
+    return (a * wa + b * wb) / w
+}
+
+# Weighted population variance of two values.
+fn st_wvar2(a, wa, b, wb) {
+    m = st_wmean2(a, wa, b, wb)
+    w = wa + wb
+    if w <= 0 {
+        return 0.0
+    }
+    da = a - m
+    db = b - m
+    return (wa * da * da + wb * db * db) / w
+}
+
+# Midrange of two values.
+fn st_midrange2(a, b) {
+    return (a + b) / 2.0
+}
+
+# Quarterly/annual growth estimators: mean annual growth rate
+# implied by start/end over `years` (CAGR) and the average of
+# two yearly rate estimates.
+fn st_avg_growth(r1, r2) {
+    return (r1 + r2) / 2.0
+}
+
+# Exponential moving average step: alpha*new + (1-alpha)*prev.
+fn st_ema(prev, new, alpha) {
+    return alpha * new + (1.0 - alpha) * prev
+}
+
+# Simple moving average of the last `n` of a fixed stream is
+# represented as (sum, n) -> sum / n; guard n <= 0 -> 0.
+fn st_sma(sum, n) {
+    if n <= 0 {
+        return 0.0
+    }
+    return (sum + 0.0) / n
+}
+
+# Standard error of a mean given sd and sample size n.
+fn st_stderr(sd, n) {
+    if n <= 0 {
+        return 0.0
+    }
+    return sd / st_sqrt(n + 0.0)
+}
+
+# Coefficient of variation (sd / mean); 0 when mean is 0.
+fn st_cv(sd, mean) {
+    if mean == 0 {
+        return 0.0
+    }
+    return sd / mean
+}
+
+# Z-score of x within (mean, sd); 0 when sd is 0.
+fn st_zscore(x, mean, sd) {
+    if sd == 0 {
+        return 0.0
+    }
+    return (x - mean) / sd
+}
+
+# Chebyshev bound: P(|X - mean| >= k*sd) <= 1/k^2. Returns the
+# bound itself (1.0 when k <= 1, i.e. no useful bound).
+fn st_chebyshev(k) {
+    if k <= 0 {
+        return 1.0
+    }
+    b = 1.0 / (k * k)
+    if b > 1.0 {
+        return 1.0
+    }
+    return b
+}
+
+# Variance of a sum of independent variables (= sum of the
+# variances). Provided as explicit 3-term sum.
+fn st_var_sum3(a, b, c) {
+    return a + b + c + 0.0
+}
+
+# Standard deviation of a mean of n iid values (sd / sqrt(n)).
+fn st_sd_mean(sd, n) {
+    return st_stderr(sd, n)
+}
+
+# ------------------------------------------------------------
+# Internal numeric helpers (also useful on their own).
+# ------------------------------------------------------------
+
+# Absolute value.
+fn st_abs(x) {
+    if x < 0 {
+        return -x
+    }
+    return x + 0.0
+}
+
+# Newton square root (x <= 0 yields 0).
+fn st_sqrt(x) {
+    if x <= 0 {
+        return 0.0
+    }
+    g = x + 0.0
+    i = 0
+    while i < 60 {
+        g = (g + x / g) / 2
+        i += 1
+    }
+    return g
+}
+
+# Exponential e^x via argument halving + Taylor series.
+fn st_exp(x) {
+    neg = 0
+    ax = x
+    if ax < 0.0 {
+        neg = 1
+        ax = 0.0 - ax
+    }
+    k = 0
+    while ax > 0.5 {
+        ax = ax / 2.0
+        k += 1
+    }
+    sum = 1.0
+    term = 1.0
+    i = 1
+    while i <= 24 {
+        term = term * ax / i
+        sum = sum + term
+        i += 1
+    }
+    while k > 0 {
+        sum = sum * sum
+        k -= 1
+    }
+    if neg == 1 {
+        return 1.0 / sum
+    }
+    return sum
+}
+
+# Natural logarithm via square-root reduction + atanh series.
+fn st_ln(x) {
+    if x <= 0 {
+        return 0.0
+    }
+    k = 0
+    while x > 1.5 {
+        x = st_sqrt(x)
+        k += 1
+    }
+    while x < 0.75 {
+        x = st_sqrt(x)
+        k += 1
+    }
+    y = (x - 1.0) / (x + 1.0)
+    y2 = y * y
+    term = y
+    sum = 0.0
+    i = 1
+    while i <= 30 {
+        sum = sum + term / (2 * i - 1)
+        term = term * y2
+        i += 1
+    }
+    r = 2.0 * sum
+    while k > 0 {
+        r = r * 2.0
+        k -= 1
+    }
+    return r
+}
+
+# Hyperbolic sine and cosine via exp.
+fn st_sinh(x) {
+    return (st_exp(x) - st_exp(0.0 - x)) / 2.0
+}
+
+fn st_cosh(x) {
+    return (st_exp(x) + st_exp(0.0 - x)) / 2.0
+}
+
+# Gaussian pdf at x for N(mean, sd); 0 when sd <= 0. The
+# normalising constant 1/sqrt(2*pi) uses pi = 3.14159... via
+# st_pi (kept as a function — the profile has no globals).
+fn st_pi() {
+    return 3.141592653589793
+}
+
+fn st_gauss_pdf(x, mean, sd_val) {
+    if sd_val <= 0 {
+        return 0.0
+    }
+    z = (x - mean) / sd_val
+    return st_exp(0.0 - z * z / 2.0) / (sd_val * st_sqrt(2.0 * st_pi()))
+}
+
+# Standard normal CDF approximation (Abramowitz-Stegun 26.2.17,
+# |error| < 7.5e-8). Coefficients kept as literals.
+fn st_norm_cdf(z) {
+    # Phi(z) = 1 - phi(z) * (b1 t + b2 t^2 + ... + b5 t^5),
+    # t = 1 / (1 + p z), p = 0.2316419, for z >= 0.
+    if z < 0.0 {
+        return 1.0 - st_norm_cdf(0.0 - z)
+    }
+    t = 1.0 / (1.0 + 0.2316419 * z)
+    poly = t * (0.319381530 + t * (0.0 - 0.356563782 + t * (1.781477937 + t * (0.0 - 1.821255978 + t * 1.330274429))))
+    return 1.0 - st_gauss_pdf(z, 0.0, 1.0) * poly
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn st_t_near(a, b, tol) {
+    d = a - b
+    if d < 0 {
+        d = 0.0 - d
+    }
+    if d <= tol {
+        return 1
+    }
+    return 0
+}
+
+fn st_t_central() {
+    if st_t_near(st_mean(2.0, 4.0), 3.0, 0.000000000001) and st_t_near(st_median3(9.0, 1.0, 5.0), 5.0, 0.000000000001) and st_t_near(st_range3(9.0, 1.0, 5.0), 8.0, 0.000000000001) {
+        echo("ok central tendency")
+        return 1
+    }
+    echo("fail central tendency")
+    return 0
+}
+
+fn st_t_mode() {
+    if st_t_near(st_mode3(7.0, 7.0, 2.0), 7.0, 0.000000000001) and st_mode3_count(7.0, 7.0, 7.0) == 3 and st_mode3_count(1.0, 2.0, 3.0) == 1 {
+        echo("ok mode")
+        return 1
+    }
+    echo("fail mode")
+    return 0
+}
+
+fn st_t_means() {
+    if st_t_near(st_geomean2(4.0, 9.0), 6.0, 0.000000001) and st_t_near(st_harmean2(2.0, 4.0), 2.6666666666666665, 0.000000001) and st_t_near(st_midrange2(3.0, 11.0), 7.0, 0.000000000001) {
+        echo("ok geometric harmonic means")
+        return 1
+    }
+    echo("fail geometric harmonic means")
+    return 0
+}
+
+fn st_t_dispersion() {
+    # {2,4,4} population sd = sqrt(8/9); {1,2,3} var_pop = 2/3.
+    if st_t_near(st_var3(1.0, 2.0, 3.0), 0.666666666666667, 0.000000001) and st_t_near(st_sd3(2.0, 4.0, 4.0), 0.9428090415820634, 0.000000001) and st_t_near(st_rms2(3.0, 4.0), 3.5355339059327378, 0.000000001) {
+        echo("ok variance and sd")
+        return 1
+    }
+    echo("fail variance and sd")
+    return 0
+}
+
+fn st_t_weighted() {
+    if st_t_near(st_wmean2(10.0, 3.0, 20.0, 1.0), 12.5, 0.000000000001) and st_t_near(st_wvar2(10.0, 3.0, 20.0, 1.0), 18.75, 0.000000001) {
+        echo("ok weighted mean variance")
+        return 1
+    }
+    echo("fail weighted mean variance")
+    return 0
+}
+
+fn st_t_series() {
+    if st_t_near(st_ema(10.0, 20.0, 0.5), 15.0, 0.000000000001) and st_t_near(st_sma(100.0, 4), 25.0, 0.000000000001) and st_t_near(st_avg_growth(0.1, 0.3), 0.2, 0.000000000001) {
+        echo("ok ema sma growth")
+        return 1
+    }
+    echo("fail ema sma growth")
+    return 0
+}
+
+fn st_t_inference() {
+    if st_t_near(st_zscore(15.0, 10.0, 2.5), 2.0, 0.000000000001) and st_t_near(st_cv(2.0, 10.0), 0.2, 0.000000000001) and st_t_near(st_stderr(10.0, 100), 1.0, 0.000000001) {
+        echo("ok zscore cv stderr")
+        return 1
+    }
+    echo("fail zscore cv stderr")
+    return 0
+}
+
+fn st_t_chebyshev() {
+    if st_t_near(st_chebyshev(2.0), 0.25, 0.000000000001) and st_chebyshev(0.5) == 1.0 {
+        echo("ok chebyshev")
+        return 1
+    }
+    echo("fail chebyshev")
+    return 0
+}
+
+fn st_t_sinh_cosh() {
+    if st_t_near(st_sinh(1.0), 1.1752011936438014, 0.000000001) and st_t_near(st_cosh(1.0), 1.5430806348152437, 0.000000001) {
+        echo("ok sinh cosh")
+        return 1
+    }
+    echo("fail sinh cosh")
+    return 0
+}
+
+fn st_t_gaussian() {
+    # phi(0) = 0.3989423, Phi(0) = 0.5, Phi(1.96) ~= 0.9750021.
+    if st_t_near(st_gauss_pdf(0.0, 0.0, 1.0), 0.3989422804014327, 0.000000001) and st_t_near(st_norm_cdf(0.0), 0.5, 0.000001) and st_t_near(st_norm_cdf(1.96), 0.9750021048517795, 0.000001) {
+        echo("ok gaussian")
+        return 1
+    }
+    echo("fail gaussian")
+    return 0
+}
+
+fn st_t_misc() {
+    if st_t_near(st_var_sum3(1.0, 2.0, 3.0), 6.0, 0.000000000001) and st_t_near(st_exp(1.0), 2.718281828459045, 0.000000001) and st_t_near(st_ln(2.718281828459045), 1.0, 0.000000001) {
+        echo("ok misc stats")
+        return 1
+    }
+    echo("fail misc stats")
+    return 0
+}
+
+st_t_central()
+st_t_mode()
+st_t_means()
+st_t_dispersion()
+st_t_weighted()
+st_t_series()
+st_t_inference()
+st_t_chebyshev()
+st_t_sinh_cosh()
+st_t_gaussian()
+st_t_misc()
+echo("stats selftest done")

@@ -1,0 +1,356 @@
+# ============================================================
+# encoding 1.0.0 — numeric base conversion for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `enc_` and take/return Numbers.
+# Digit alphabets: 0-9 then a-z (values 10..35). A base-`b`
+# representation is "packed" into one Number: each digit sits
+# in a slot of 1 decimal digit (bases <= 10, so binary 1011
+# packs to 1011) or 2 decimal digits (bases > 10, so hex FF
+# packs to 1515). See enc_slot_width.
+# Running this file (or its .mzx artifact) executes the
+# built-in selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Packs a digit sequence (most-significant first, as separate
+# small integers d0..dn) into a single Number: result =
+# d0 * 10^(n) + ... + dn. This is the canonical "digit string"
+# encoding for this package (leading zeros are lost — 0x0A and
+# 0xA pack identically, as decimal 10 vs 1010... see pack
+# tests; unpack with enc_unpack_digits).
+fn enc_pack(d0, d1, d2, d3) {
+    return d0 * 1000 + d1 * 100 + d2 * 10 + d3
+}
+
+# Value of a single digit character code in bases up to 36:
+# '0'-'9' (48..57) -> 0..9, 'a'-'z' (97..122) -> 10..35,
+# 'A'-'Z' (65..90) -> 10..35. Anything else yields -1.
+fn enc_digit_value(code) {
+    if code >= 48 and code <= 57 {
+        return code - 48
+    }
+    if code >= 97 and code <= 122 {
+        return code - 97 + 10
+    }
+    if code >= 65 and code <= 90 {
+        return code - 65 + 10
+    }
+    return -1
+}
+
+# Character code for a digit value 0..35 (lowercase letters),
+# -1 outside that range.
+fn enc_digit_code(v) {
+    if v >= 0 and v <= 9 {
+        return 48 + v
+    }
+    if v >= 10 and v <= 35 {
+        return 97 + v - 10
+    }
+    return -1
+}
+
+# Slot width for packing: one decimal digit for bases <= 10
+# (so binary/octal/decimal packs read as the digits themselves),
+# two decimal digits for larger bases (digits up to 35).
+fn enc_slot_width(base) {
+    if base <= 10 {
+        return 10
+    }
+    return 100
+}
+
+# Converts a non-negative integer to base `base` (2..36),
+# returned packed: the base-`base` digits in order, each in a
+# slot of enc_slot_width(base) decimal digits. Invalid base
+# yields -1; negative input yields the negated pack.
+fn enc_to_base(n, base) {
+    if base < 2 or base > 36 {
+        return -1
+    }
+    if n == 0 {
+        return 0
+    }
+    w = enc_slot_width(base)
+    sign = 1
+    x = n
+    if x < 0 {
+        sign = -1
+        x = 0 - x
+    }
+    # Collect digits least-significant first into a packed
+    # number (digit i from the LSD at w^i), then reverse.
+    rev = 0
+    place = 1
+    tmp = x
+    while tmp > 0 {
+        rev = rev + (tmp % base) * place
+        place = place * w
+        tmp = tmp / base
+    }
+    out = 0
+    p = place / w
+    while p >= 1 {
+        d = (rev / p) % w
+        out = out * w + d
+        p = p / w
+    }
+    if sign < 0 {
+        return 0 - out
+    }
+    return out
+}
+
+# Inverse of enc_to_base: interprets the packed digit number
+# (slots of enc_slot_width(base) decimal digits, most
+# significant first) as an integer in `base`. Invalid digits
+# (>= base) yield -1. Negative packed input negates.
+fn enc_from_base(packed, base) {
+    if base < 2 or base > 36 {
+        return -1
+    }
+    if packed == 0 {
+        return 0
+    }
+    w = enc_slot_width(base)
+    sign = 1
+    x = packed
+    if x < 0 {
+        sign = -1
+        x = 0 - x
+    }
+    slots = 0
+    t = x
+    while t > 0 {
+        slots = slots + 1
+        t = t / w
+    }
+    result = 0
+    i = slots - 1
+    while i >= 0 {
+        pow = 1
+        k = 0
+        while k < i {
+            pow = pow * w
+            k = k + 1
+        }
+        d = (x / pow) % w
+        if d >= base {
+            return -1
+        }
+        result = result * base + d
+        i = i - 1
+    }
+    if sign < 0 {
+        return 0 - result
+    }
+    return result
+}
+
+# Number of base-`base` digits of a non-negative integer
+# (enc_digits(0, b) == 1; invalid base yields -1).
+fn enc_digits(n, base) {
+    if base < 2 or base > 36 {
+        return -1
+    }
+    x = n
+    if x < 0 {
+        x = 0 - x
+    }
+    c = 1
+    while x >= base {
+        x = x / base
+        c = c + 1
+    }
+    return c
+}
+
+# Digit at position `i` (0 = most significant) of n in `base`;
+# -1 when i is out of range or base invalid.
+fn enc_digit_at(n, base, i) {
+    total = enc_digits(n, base)
+    if total < 0 {
+        return -1
+    }
+    if i < 0 or i >= total {
+        return -1
+    }
+    x = n
+    if x < 0 {
+        x = 0 - x
+    }
+    # Divide away trailing (total - 1 - i) digits.
+    shift = total - 1 - i
+    k = 0
+    while k < shift {
+        x = x / base
+        k = k + 1
+    }
+    return x % base
+}
+
+# Digital root in base `base` (repeated digit sum until one
+# digit; 0 stays 0). Invalid base yields -1.
+fn enc_digital_root(n, base) {
+    if base < 2 or base > 36 {
+        return -1
+    }
+    x = n
+    if x < 0 {
+        x = 0 - x
+    }
+    while x >= base {
+        s = 0
+        t = x
+        while t > 0 {
+            s = s + t % base
+            t = t / base
+        }
+        x = s
+    }
+    return x
+}
+
+# Parses a packed decimal integer into its base-10 digits in
+# reverse order slots (helper for tests of enc_pack): returns
+# the units slot value. Kept minimal — enc_digit_at covers the
+# general case; this exists for API completeness.
+fn enc_units(packed) {
+    return packed % 100
+}
+
+# Converts between bases directly: value of `packed` (in
+# `from_base`) re-expressed packed in `to_base`.
+fn enc_convert(packed, from_base, to_base) {
+    v = enc_from_base(packed, from_base)
+    if v < 0 {
+        return -1
+    }
+    return enc_to_base(v, to_base)
+}
+
+# True (1) when `n` in base `base` reads the same forwards and
+# backwards.
+fn enc_palindrome(n, base) {
+    total = enc_digits(n, base)
+    if total < 0 {
+        return 0
+    }
+    if total == 1 {
+        return 1
+    }
+    i = 0
+    ok = 1
+    while i < total / 2 {
+        if enc_digit_at(n, base, i) != enc_digit_at(n, base, total - 1 - i) {
+            ok = 0
+        }
+        i = i + 1
+    }
+    return ok
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn enc_t_digits_chars() {
+    if enc_digit_value(48) == 0 and enc_digit_value(57) == 9 and enc_digit_value(97) == 10 and enc_digit_value(122) == 35 and enc_digit_value(65) == 10 and enc_digit_code(35) == 122 and enc_digit_value(32) == -1 and enc_digit_code(36) == -1 {
+        echo("ok digit char codes")
+        return 1
+    }
+    echo("fail digit char codes")
+    return 0
+}
+
+fn enc_t_pack() {
+    # 1,0,1,1 packs digit-per-decimal-place.
+    if enc_pack(1, 0, 1, 1) == 1011 and enc_units(1011) == 11 {
+        echo("ok pack")
+        return 1
+    }
+    echo("fail pack")
+    return 0
+}
+
+fn enc_t_to_base() {
+    # 255 in hex = FF -> slots 15,15 -> 1515. 11 in binary = 1011.
+    if enc_to_base(255, 16) == 1515 and enc_to_base(11, 2) == 1011 and enc_to_base(0, 8) == 0 and enc_to_base(35, 36) == 35 and enc_to_base(-255, 16) == -1515 and enc_to_base(10, 1) == -1 {
+        echo("ok to base")
+        return 1
+    }
+    echo("fail to base")
+    return 0
+}
+
+fn enc_t_from_base() {
+    if enc_from_base(1515, 16) == 255 and enc_from_base(1011, 2) == 11 and enc_from_base(0, 10) == 0 and enc_from_base(-1515, 16) == -255 and enc_from_base(99, 8) == -1 {
+        echo("ok from base")
+        return 1
+    }
+    echo("fail from base")
+    return 0
+}
+
+fn enc_t_roundtrip() {
+    ok = 1
+    # A few fixed round-trips across bases.
+    if enc_from_base(enc_to_base(123456, 7), 7) != 123456 {
+        ok = 0
+    }
+    if enc_from_base(enc_to_base(999, 2), 2) != 999 {
+        ok = 0
+    }
+    if enc_from_base(enc_to_base(2024, 12), 12) != 2024 {
+        ok = 0
+    }
+    if enc_convert(1515, 16, 2) != 11111111 {
+        ok = 0
+    }
+    if ok == 1 {
+        echo("ok base roundtrip")
+        return 1
+    }
+    echo("fail base roundtrip")
+    return 0
+}
+
+fn enc_t_digits() {
+    if enc_digits(255, 16) == 2 and enc_digits(256, 16) == 3 and enc_digits(0, 2) == 1 and enc_digit_at(255, 16, 0) == 15 and enc_digit_at(255, 16, 1) == 15 and enc_digit_at(255, 16, 2) == -1 {
+        echo("ok digit count and access")
+        return 1
+    }
+    echo("fail digit count and access")
+    return 0
+}
+
+fn enc_t_digital_root() {
+    # 9875 -> 9+8+7+5=29 -> 11 -> 2 (base 10). FF=255 base16:
+    # 15+15=30 -> 1*16+14 -> 1+14=15.
+    if enc_digital_root(9875, 10) == 2 and enc_digital_root(255, 16) == 15 and enc_digital_root(0, 10) == 0 {
+        echo("ok digital root")
+        return 1
+    }
+    echo("fail digital root")
+    return 0
+}
+
+fn enc_t_palindrome() {
+    # 9 in binary = 1001 (palindrome); 10 = 1010 (not).
+    if enc_palindrome(9, 2) == 1 and enc_palindrome(10, 2) == 0 and enc_palindrome(5, 10) == 1 {
+        echo("ok base palindrome")
+        return 1
+    }
+    echo("fail base palindrome")
+    return 0
+}
+
+enc_t_digits_chars()
+enc_t_pack()
+enc_t_to_base()
+enc_t_from_base()
+enc_t_roundtrip()
+enc_t_digits()
+enc_t_digital_root()
+enc_t_palindrome()
+echo("encoding selftest done")

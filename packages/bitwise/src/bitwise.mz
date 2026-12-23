@@ -1,0 +1,446 @@
+# ============================================================
+# bitwise 1.0.0 — bit operations for the Mozhi 3.12.0 profile
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# The scalar profile has no & | ^ << >> operators, so every
+# operation here is built from arithmetic. All functions are
+# prefixed `bit_` and take/return Numbers. Inputs are treated
+# as unsigned integers within [0, 2^31); negatives are taken
+# by magnitude where documented. Running this file (or its
+# .mzx artifact) executes the built-in selftest and prints
+# one `ok <check>` line per check.
+# ============================================================
+
+# 2^k by repeated doubling (k >= 0; negative k yields 0).
+fn bit_pow2(k) {
+    if k < 0 {
+        return 0
+    }
+    r = 1
+    i = 0
+    while i < k {
+        r = r * 2
+        i = i + 1
+    }
+    return r
+}
+
+# 2^k - 1 (mask of the low k bits); k <= 0 yields 0.
+fn bit_mask(k) {
+    if k <= 0 {
+        return 0
+    }
+    return bit_pow2(k) - 1
+}
+
+# Bitwise AND by digit extraction in base 2.
+fn bit_and(a, b) {
+    x = a
+    y = b
+    if x < 0 {
+        x = 0 - x
+    }
+    if y < 0 {
+        y = 0 - y
+    }
+    result = 0
+    place = 1
+    while x > 0 or y > 0 {
+        if x % 2 == 1 and y % 2 == 1 {
+            result = result + place
+        }
+        x = x / 2
+        y = y / 2
+        place = place * 2
+    }
+    return result
+}
+
+# Bitwise OR.
+fn bit_or(a, b) {
+    x = a
+    y = b
+    if x < 0 {
+        x = 0 - x
+    }
+    if y < 0 {
+        y = 0 - y
+    }
+    result = 0
+    place = 1
+    while x > 0 or y > 0 {
+        if x % 2 == 1 or y % 2 == 1 {
+            result = result + place
+        }
+        x = x / 2
+        y = y / 2
+        place = place * 2
+    }
+    return result
+}
+
+# Bitwise XOR.
+fn bit_xor(a, b) {
+    x = a
+    y = b
+    if x < 0 {
+        x = 0 - x
+    }
+    if y < 0 {
+        y = 0 - y
+    }
+    result = 0
+    place = 1
+    while x > 0 or y > 0 {
+        xb = x % 2
+        yb = y % 2
+        if xb != yb {
+            result = result + place
+        }
+        x = x / 2
+        y = y / 2
+        place = place * 2
+    }
+    return result
+}
+
+# Bitwise NOT within the low `width` bits (default caller
+# chooses width; width <= 0 yields 0).
+fn bit_not(a, width) {
+    if width <= 0 {
+        return 0
+    }
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    # Reduce to width bits first, then flip.
+    m = bit_mask(width)
+    x = x % (m + 1)
+    return m - x
+}
+
+# Left shift by k (k < 0 shifts right, mirrored below).
+fn bit_shl(a, k) {
+    if k < 0 {
+        return bit_shr(a, 0 - k)
+    }
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    return x * bit_pow2(k)
+}
+
+# Logical right shift by k (negative k shifts left).
+fn bit_shr(a, k) {
+    if k < 0 {
+        return bit_shl(a, 0 - k)
+    }
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    i = 0
+    while i < k {
+        x = x / 2
+        i = i + 1
+    }
+    return x
+}
+
+# Bit test: 1 when bit k of a is set.
+fn bit_test(a, k) {
+    if k < 0 {
+        return 0
+    }
+    if bit_shr(a, k) % 2 == 1 {
+        return 1
+    }
+    return 0
+}
+
+# Set bit k of a.
+fn bit_set(a, k) {
+    if k < 0 {
+        return a + 0
+    }
+    return bit_or(a, bit_pow2(k))
+}
+
+# Clear bit k of a: keep everything below bit k and at or
+# above bit k+1, dropping bit k itself.
+fn bit_clear(a, k) {
+    if k < 0 {
+        return a + 0
+    }
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    p = bit_pow2(k)
+    hi = (x / (p * 2)) * (p * 2)
+    lo = x % p
+    return hi + lo
+}
+
+# Toggle bit k of a.
+fn bit_toggle(a, k) {
+    if k < 0 {
+        return a + 0
+    }
+    return bit_xor(a, bit_pow2(k))
+}
+
+# Population count (number of set bits).
+fn bit_popcount(a) {
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    c = 0
+    while x > 0 {
+        if x % 2 == 1 {
+            c = c + 1
+        }
+        x = x / 2
+    }
+    return c
+}
+
+# Parity: 1 when the popcount is odd.
+fn bit_parity(a) {
+    return bit_popcount(a) % 2
+}
+
+# Index of the lowest set bit (0-based); -1 when a == 0.
+fn bit_lowest(a) {
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    if x == 0 {
+        return -1
+    }
+    i = 0
+    while x % 2 == 0 {
+        x = x / 2
+        i = i + 1
+    }
+    return i
+}
+
+# Index of the highest set bit (0-based); -1 when a == 0.
+fn bit_highest(a) {
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    if x == 0 {
+        return -1
+    }
+    i = 0
+    while x > 1 {
+        x = x / 2
+        i = i + 1
+    }
+    return i
+}
+
+# Bit length (position of highest bit + 1); 0 when a == 0.
+fn bit_length(a) {
+    h = bit_highest(a)
+    if h < 0 {
+        return 0
+    }
+    return h + 1
+}
+
+# Reverse the low `width` bits of a.
+fn bit_reverse(a, width) {
+    if width <= 0 {
+        return 0
+    }
+    x = a
+    if x < 0 {
+        x = 0 - x
+    }
+    r = 0
+    i = 0
+    while i < width {
+        r = r * 2 + x % 2
+        x = x / 2
+        i = i + 1
+    }
+    return r
+}
+
+# Rotate left within `width` bits by k positions.
+fn bit_rotl(a, width, k) {
+    if width <= 0 {
+        return 0
+    }
+    m = bit_mask(width)
+    x = a % (m + 1)
+    kk = k % width
+    if kk < 0 {
+        kk = kk + width
+    }
+    if kk == 0 {
+        return x
+    }
+    hi = x * bit_pow2(kk)
+    lo = x / bit_pow2(width - kk)
+    return (hi + lo) % (m + 1)
+}
+
+# Rotate right within `width` bits by k positions.
+fn bit_rotr(a, width, k) {
+    if width <= 0 {
+        return 0
+    }
+    return bit_rotl(a, width, 0 - k)
+}
+
+# Gray code encode: n ^ (n >> 1).
+fn bit_gray_encode(n) {
+    return bit_xor(n, bit_shr(n, 1))
+}
+
+# Gray code decode by prefix XOR of input bits.
+fn bit_gray_decode(g) {
+    x = g
+    if x < 0 {
+        x = 0 - x
+    }
+    r = 0
+    place = bit_pow2(bit_length(x))
+    while place > 0 {
+        bit_here = (x / place) % 2
+        prev = 0
+        if place < bit_pow2(bit_length(x)) {
+            # The previously decoded higher bit lives in r at
+            # the next-higher place; recover it arithmetically.
+            prev = (r / (place * 2)) % 2
+        }
+        if bit_here != prev {
+            r = r + place
+        }
+        place = place / 2
+    }
+    return r
+}
+
+# Power-of-two test.
+fn bit_is_pow2(a) {
+    if a <= 0 {
+        return 0
+    }
+    if bit_popcount(a) == 1 {
+        return 1
+    }
+    return 0
+}
+
+# Next power of two >= a (a <= 1 yields 1).
+fn bit_next_pow2(a) {
+    if a <= 1 {
+        return 1
+    }
+    p = 1
+    while p < a {
+        p = p * 2
+    }
+    return p
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn bit_t_arith() {
+    if bit_and(12, 10) == 8 and bit_or(12, 10) == 14 and bit_xor(12, 10) == 6 and bit_not(0, 4) == 15 and bit_mask(5) == 31 {
+        echo("ok and or xor not")
+        return 1
+    }
+    echo("fail and or xor not")
+    return 0
+}
+
+fn bit_t_shifts() {
+    if bit_shl(3, 2) == 12 and bit_shr(12, 2) == 3 and bit_shl(1, 10) == 1024 and bit_shr(1024, 10) == 1 {
+        echo("ok shifts")
+        return 1
+    }
+    echo("fail shifts")
+    return 0
+}
+
+fn bit_t_bits() {
+    if bit_test(8, 3) == 1 and bit_test(8, 2) == 0 and bit_set(0, 5) == 32 and bit_clear(255, 3) == 247 and bit_toggle(8, 3) == 0 and bit_toggle(0, 3) == 8 {
+        echo("ok bit set clear toggle")
+        return 1
+    }
+    echo("fail bit set clear toggle")
+    return 0
+}
+
+fn bit_t_counts() {
+    if bit_popcount(255) == 8 and bit_popcount(0) == 0 and bit_parity(7) == 1 and bit_parity(3) == 0 and bit_lowest(12) == 2 and bit_highest(12) == 3 and bit_length(8) == 4 and bit_length(0) == 0 {
+        echo("ok popcount parity positions")
+        return 1
+    }
+    echo("fail popcount parity positions")
+    return 0
+}
+
+fn bit_t_reverse_rotate() {
+    if bit_reverse(13, 4) == 11 and bit_rotl(128, 8, 1) == 1 and bit_rotr(1, 8, 1) == 128 and bit_rotl(129, 8, 0) == 129 {
+        echo("ok reverse rotate")
+        return 1
+    }
+    echo("fail reverse rotate")
+    return 0
+}
+
+fn bit_t_gray() {
+    ok = 1
+    if bit_gray_encode(5) != 7 {
+        ok = 0
+    }
+    if bit_gray_decode(7) != 5 {
+        ok = 0
+    }
+    # Round-trip 0..31.
+    n = 0
+    while n < 32 {
+        if bit_gray_decode(bit_gray_encode(n)) != n {
+            ok = 0
+        }
+        n = n + 1
+    }
+    if ok == 1 {
+        echo("ok gray code")
+        return 1
+    }
+    echo("fail gray code")
+    return 0
+}
+
+fn bit_t_pow2() {
+    if bit_is_pow2(16) == 1 and bit_is_pow2(12) == 0 and bit_is_pow2(0) == 0 and bit_next_pow2(5) == 8 and bit_next_pow2(8) == 8 and bit_pow2(0) == 1 {
+        echo("ok powers of two")
+        return 1
+    }
+    echo("fail powers of two")
+    return 0
+}
+
+bit_t_arith()
+bit_t_shifts()
+bit_t_bits()
+bit_t_counts()
+bit_t_reverse_rotate()
+bit_t_gray()
+bit_t_pow2()
+echo("bitwise selftest done")

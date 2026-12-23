@@ -1,0 +1,483 @@
+# ============================================================
+# finance 1.0.0 — personal-finance math for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `fin_` and take/return Numbers.
+# Rates are decimals per period (0.05 means 5%), never percents,
+# except fin_rule72 which takes a percent number (8 means 8%).
+# Running this file (or its .mzx artifact) executes the
+# built-in selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Absolute value.
+fn fin_abs(x) {
+    if x < 0 {
+        return -x
+    }
+    return x
+}
+
+# Square root via Newton iteration (x <= 0 yields 0).
+fn fin_sqrt(x) {
+    if x <= 0 {
+        return 0.0
+    }
+    g = x + 0.0
+    i = 0
+    while i < 60 {
+        g = (g + x / g) / 2
+        i += 1
+    }
+    return g
+}
+
+# Exponential e^x by argument halving + Taylor series, then
+# repeated squaring. Accurate to ~1e-12 for moderate |x|.
+fn fin_exp(x) {
+    neg = 0
+    ax = x
+    if ax < 0.0 {
+        neg = 1
+        ax = 0.0 - ax
+    }
+    k = 0
+    while ax > 0.5 {
+        ax = ax / 2.0
+        k += 1
+    }
+    sum = 1.0
+    term = 1.0
+    i = 1
+    while i <= 24 {
+        term = term * ax / i
+        sum = sum + term
+        i += 1
+    }
+    while k > 0 {
+        sum = sum * sum
+        k -= 1
+    }
+    if neg == 1 {
+        return 1.0 / sum
+    }
+    return sum
+}
+
+# Natural logarithm by square-root reduction toward 1, then the
+# atanh series ln(x) = 2 * (y + y^3/3 + y^5/5 + ...), y=(x-1)/(x+1).
+# x <= 0 yields the sentinel 0.
+fn fin_ln(x) {
+    if x <= 0 {
+        return 0.0
+    }
+    k = 0
+    while x > 1.5 {
+        x = fin_sqrt(x)
+        k += 1
+    }
+    while x < 0.75 {
+        x = fin_sqrt(x)
+        k += 1
+    }
+    y = (x - 1.0) / (x + 1.0)
+    y2 = y * y
+    term = y
+    sum = 0.0
+    i = 1
+    while i <= 30 {
+        sum = sum + term / (2 * i - 1)
+        term = term * y2
+        i += 1
+    }
+    r = 2.0 * sum
+    while k > 0 {
+        r = r * 2.0
+        k -= 1
+    }
+    return r
+}
+
+# Real power x^y via exp(y * ln(x)) for x > 0 (else sentinel 0).
+fn fin_pow_real(x, y) {
+    if x < 0 {
+        return 0.0
+    }
+    if x == 0 {
+        return 0.0
+    }
+    return fin_exp(y * fin_ln(x))
+}
+
+# Integer power by squaring (negative exponents invert; 0^-n
+# yields the sentinel 0). `periods` arguments are integers.
+fn fin_pow_int(base, e) {
+    if e == 0 {
+        return 1.0
+    }
+    inv = 0
+    ee = e
+    if ee < 0 {
+        inv = 1
+        ee = 0 - ee
+    }
+    r = 1.0
+    b = base
+    while ee > 0 {
+        if ee % 2 == 1 {
+            r = r * b
+        }
+        ee = ee / 2
+        if ee > 0 {
+            b = b * b
+        }
+    }
+    if inv == 1 {
+        if r == 0 {
+            return 0.0
+        }
+        return 1.0 / r
+    }
+    return r
+}
+
+# Simple interest earned: p * r * t.
+fn fin_simple(p, r, t) {
+    return p * r * t
+}
+
+# Future value at a per-period rate: p * (1 + rate)^periods.
+fn fin_fv(p, rate, periods) {
+    return p * fin_pow_int(1.0 + rate, periods)
+}
+
+# Future value with a nominal annual rate compounded per_year
+# times a year for `years` years (per_year * years periods).
+fn fin_fv_nominal(p, annual, years, per_year) {
+    if per_year <= 0 {
+        return p + 0.0
+    }
+    total = per_year * years
+    amt = p + 0.0
+    step = 1.0 + annual / per_year
+    i = 0
+    while i < total {
+        amt = amt * step
+        i += 1
+    }
+    return amt
+}
+
+# Present value at a per-period rate: fv / (1 + rate)^periods.
+fn fin_pv(fv, rate, periods) {
+    d = fin_pow_int(1.0 + rate, periods)
+    if d == 0 {
+        return 0.0
+    }
+    return fv / d
+}
+
+# Present value under nominal compounding (inverse of fv_nominal).
+fn fin_pv_nominal(fv, annual, years, per_year) {
+    if per_year <= 0 {
+        return fv + 0.0
+    }
+    return fv / fin_fv_nominal(1.0, annual, years, per_year)
+}
+
+# Future value with continuous compounding: p * e^(r*t).
+fn fin_fv_continuous(p, annual, years) {
+    return p * fin_exp(annual * years)
+}
+
+# Present value with continuous compounding: fv * e^(-r*t).
+fn fin_pv_continuous(fv, annual, years) {
+    return fv * fin_exp(0.0 - annual * years)
+}
+
+# Effective annual rate for a nominal rate compounded per_year
+# times a year: (1 + r/m)^m - 1.
+fn fin_effective(nominal, per_year) {
+    if per_year <= 0 {
+        return 0.0
+    }
+    return fin_fv_nominal(1.0, nominal, 1, per_year) - 1.0
+}
+
+# Nominal annual rate for an effective annual rate: m*((1+e)^(1/m)-1).
+fn fin_nominal(effective, per_year) {
+    if per_year <= 0 {
+        return 0.0
+    }
+    return per_year * (fin_pow_real(1.0 + effective, 1.0 / per_year) - 1.0)
+}
+
+# Fixed monthly payment that amortises `p` over `months` months
+# at a nominal annual rate (monthly compounding). 0% loans split
+# the principal evenly.
+fn fin_loan_payment(p, annual, months) {
+    if months <= 0 {
+        return 0.0
+    }
+    i = annual / 12.0
+    if i == 0 {
+        return (p + 0.0) / months
+    }
+    g = fin_pow_int(1.0 + i, months)
+    return p * i / (1.0 - 1.0 / g)
+}
+
+# Remaining balance after `elapsed` monthly payments of a loan
+# with the given term (0 once elapsed >= months).
+fn fin_loan_balance(p, annual, elapsed, months) {
+    if months <= 0 {
+        return 0.0
+    }
+    if elapsed <= 0 {
+        return p + 0.0
+    }
+    if elapsed >= months {
+        return 0.0
+    }
+    i = annual / 12.0
+    if i == 0 {
+        return p + 0.0 - fin_loan_payment(p, annual, months) * elapsed
+    }
+    g = fin_pow_int(1.0 + i, elapsed)
+    pay = fin_loan_payment(p, annual, months)
+    return p * g - pay * (g - 1.0) / i
+}
+
+# Total interest paid over the full term of a loan.
+fn fin_total_interest(p, annual, months) {
+    return fin_loan_payment(p, annual, months) * months - p
+}
+
+# Number of monthly payments to amortise `p` at `payment` per
+# month. Yields 0 when the payment never covers the interest.
+fn fin_nper(payment, p, annual) {
+    i = annual / 12.0
+    if i == 0 {
+        if payment <= 0 {
+            return 0.0
+        }
+        return (p + 0.0) / payment
+    }
+    if payment <= i * p {
+        return 0.0
+    }
+    return fin_ln(payment / (payment - i * p)) / fin_ln(1.0 + i)
+}
+
+# Return on investment as a ratio: gain / cost (cost 0 yields 0).
+fn fin_roi(gain, cost) {
+    if cost == 0 {
+        return 0.0
+    }
+    return (gain + 0.0) / cost
+}
+
+# Return on investment as a percent number (50 means 50%).
+fn fin_roi_pct(gain, cost) {
+    return fin_roi(gain, cost) * 100.0
+}
+
+# Compound annual growth rate: (end/begin)^(1/years) - 1.
+fn fin_cagr(begin, end, years) {
+    if begin <= 0 {
+        return 0.0
+    }
+    if end < 0 {
+        return 0.0
+    }
+    if years <= 0 {
+        return 0.0
+    }
+    return fin_pow_real((end + 0.0) / begin, 1.0 / years) - 1.0
+}
+
+# Rule of 72: years for money to double at `annual_pct` percent
+# per year (72 / pct). Non-positive rates yield 0.
+fn fin_rule72(annual_pct) {
+    if annual_pct <= 0 {
+        return 0.0
+    }
+    return 72.0 / annual_pct
+}
+
+# Annualised discount yield of buying at `price` for `face`
+# payable in `years` years: (face/price)^(1/years) - 1.
+fn fin_discount_yield(price, face, years) {
+    if price <= 0 {
+        return 0.0
+    }
+    if years <= 0 {
+        return 0.0
+    }
+    return fin_pow_real((face + 0.0) / price, 1.0 / years) - 1.0
+}
+
+# Growth factor (1 + rate)^periods.
+fn fin_growth_factor(rate, periods) {
+    return fin_pow_int(1.0 + rate, periods)
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn fin_t_near(a, b, tol) {
+    d = a - b
+    if d < 0 {
+        d = 0.0 - d
+    }
+    if d <= tol {
+        return 1
+    }
+    return 0
+}
+
+fn fin_t_exp_ln() {
+    if fin_t_near(fin_exp(0.0), 1.0, 0.000000000001) and fin_t_near(fin_exp(1.0), 2.718281828459045, 0.000000001) and fin_t_near(fin_exp(-1.0), 0.36787944117144233, 0.000000001) and fin_t_near(fin_exp(2.0), 7.38905609893065, 0.00000001) {
+        echo("ok exp")
+        return 1
+    }
+    echo("fail exp")
+    return 0
+}
+
+fn fin_t_ln() {
+    if fin_t_near(fin_ln(2.718281828459045), 1.0, 0.000000001) and fin_t_near(fin_ln(10.0), 2.302585092994046, 0.000000001) and fin_ln(1.0) == 0.0 and fin_ln(0.0) == 0.0 and fin_ln(-3.0) == 0.0 {
+        echo("ok ln")
+        return 1
+    }
+    echo("fail ln")
+    return 0
+}
+
+fn fin_t_pow_int() {
+    if fin_t_near(fin_pow_int(2, 10), 1024.0, 0.000001) and fin_t_near(fin_pow_int(1.5, 3), 3.375, 0.000001) and fin_t_near(fin_pow_int(2, -2), 0.25, 0.000001) and fin_pow_int(9, 0) == 1.0 {
+        echo("ok pow_int")
+        return 1
+    }
+    echo("fail pow_int")
+    return 0
+}
+
+fn fin_t_simple_fv() {
+    if fin_t_near(fin_simple(1000.0, 0.05, 3), 150.0, 0.000001) and fin_t_near(fin_fv(1000.0, 0.1, 2), 1210.0, 0.000001) and fin_t_near(fin_growth_factor(0.1, 2), 1.21, 0.000000001) {
+        echo("ok simple and fv")
+        return 1
+    }
+    echo("fail simple and fv")
+    return 0
+}
+
+fn fin_t_nominal() {
+    if fin_t_near(fin_fv_nominal(1000.0, 0.12, 1, 12), 1126.8250301319697, 0.01) and fin_t_near(fin_effective(0.12, 12), 0.1268250301319697, 0.000001) and fin_t_near(fin_nominal(fin_effective(0.12, 12), 12), 0.12, 0.000001) {
+        echo("ok nominal compounding")
+        return 1
+    }
+    echo("fail nominal compounding")
+    return 0
+}
+
+fn fin_t_continuous() {
+    if fin_t_near(fin_fv_continuous(1000.0, 0.05, 2), 1105.170185988092, 0.001) and fin_t_near(fin_pv_continuous(1105.170185988092, 0.05, 2), 1000.0, 0.001) {
+        echo("ok continuous compounding")
+        return 1
+    }
+    echo("fail continuous compounding")
+    return 0
+}
+
+fn fin_t_pv() {
+    if fin_t_near(fin_pv(1210.0, 0.1, 2), 1000.0, 0.001) and fin_t_near(fin_pv_nominal(1126.8250301319697, 0.12, 1, 12), 1000.0, 0.01) {
+        echo("ok present value")
+        return 1
+    }
+    echo("fail present value")
+    return 0
+}
+
+fn fin_t_loan_payment() {
+    if fin_t_near(fin_loan_payment(100000.0, 0.12, 360), 1028.6126330332428, 0.001) and fin_t_near(fin_loan_payment(1200.0, 0.0, 12), 100.0, 0.000001) and fin_loan_payment(1000.0, 0.1, 0) == 0.0 {
+        echo("ok loan payment")
+        return 1
+    }
+    echo("fail loan payment")
+    return 0
+}
+
+fn fin_t_loan_balance() {
+    b0 = fin_loan_balance(100000.0, 0.12, 0, 360)
+    b180 = fin_loan_balance(100000.0, 0.12, 180, 360)
+    b360 = fin_loan_balance(100000.0, 0.12, 360, 360)
+    if fin_t_near(b0, 100000.0, 0.001) and b180 > 0.0 and b180 < b0 and b360 == 0.0 {
+        echo("ok loan balance")
+        return 1
+    }
+    echo("fail loan balance")
+    return 0
+}
+
+fn fin_t_total_interest() {
+    ti = fin_total_interest(100000.0, 0.12, 360)
+    if ti > 270000.0 and ti < 271000.0 and fin_t_near(fin_total_interest(1200.0, 0.0, 12), 0.0, 0.001) {
+        echo("ok total interest")
+        return 1
+    }
+    echo("fail total interest")
+    return 0
+}
+
+fn fin_t_nper() {
+    if fin_t_near(fin_nper(1028.6126330332428, 100000.0, 0.12), 360.0, 0.01) and fin_nper(100.0, 100000.0, 0.12) == 0.0 {
+        echo("ok nper")
+        return 1
+    }
+    echo("fail nper")
+    return 0
+}
+
+fn fin_t_roi() {
+    if fin_t_near(fin_roi(500.0, 1000.0), 0.5, 0.000000000001) and fin_t_near(fin_roi_pct(500.0, 1000.0), 50.0, 0.000000001) and fin_roi(10.0, 0.0) == 0.0 {
+        echo("ok roi")
+        return 1
+    }
+    echo("fail roi")
+    return 0
+}
+
+fn fin_t_cagr() {
+    if fin_t_near(fin_cagr(100.0, 121.0, 2), 0.1, 0.000001) and fin_t_near(fin_discount_yield(90.0, 100.0, 1), 0.1111111111111111, 0.000000001) {
+        echo("ok cagr and discount yield")
+        return 1
+    }
+    echo("fail cagr and discount yield")
+    return 0
+}
+
+fn fin_t_rule72() {
+    if fin_t_near(fin_rule72(8.0), 9.0, 0.000000000001) and fin_rule72(0.0) == 0.0 {
+        echo("ok rule72")
+        return 1
+    }
+    echo("fail rule72")
+    return 0
+}
+
+fin_t_exp_ln()
+fin_t_ln()
+fin_t_pow_int()
+fin_t_simple_fv()
+fin_t_nominal()
+fin_t_continuous()
+fin_t_pv()
+fin_t_loan_payment()
+fin_t_loan_balance()
+fin_t_total_interest()
+fin_t_nper()
+fin_t_roi()
+fin_t_cagr()
+fin_t_rule72()
+echo("finance selftest done")

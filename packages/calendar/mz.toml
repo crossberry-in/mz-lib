@@ -1,0 +1,19 @@
+[package]
+name = "calendar"
+version = "1.0.0"
+description = "Calendar and date arithmetic for the Mozhi 3.12 native scalar profile: leap years, serial days, weekdays, date shifting, business days and ISO weeks."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/calendar.mz"
+category = "Dates & Time"
+tags = ["calendar", "dates", "gregorian", "iso-week", "business-days"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

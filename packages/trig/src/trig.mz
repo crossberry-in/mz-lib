@@ -1,0 +1,357 @@
+# ============================================================
+# trig 1.0.0 — trigonometry for the Mozhi 3.12.0 scalar profile
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `tg_` and take/return Numbers.
+# Angles are radians unless a function name says otherwise
+# (`tg_deg2rad`, `tg_rad2deg`, `tg_sin_deg`, ...).
+# Running this file (or its .mzx artifact) executes the
+# built-in selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# Pi to full double precision.
+fn tg_pi() {
+    return 3.141592653589793
+}
+
+# Absolute value.
+fn tg_abs(x) {
+    if x < 0 {
+        return -x
+    }
+    return x + 0.0
+}
+
+# Square root via Newton iteration (x <= 0 yields 0).
+fn tg_sqrt(x) {
+    if x <= 0 {
+        return 0.0
+    }
+    g = x + 0.0
+    i = 0
+    while i < 60 {
+        g = (g + x / g) / 2
+        i += 1
+    }
+    return g
+}
+
+# Reduces radians into [-pi, pi] by subtracting whole turns.
+# Range reduction keeps the Taylor sums below accurate.
+fn tg_reduce(x) {
+    twopi = 2.0 * tg_pi()
+    k = x / twopi
+    # k truncated toward zero: adjust to nearest integer.
+    if x >= 0 {
+        k = k + 0.5
+    } else {
+        k = k - 0.5
+    }
+    ki = k + 0.0
+    # Convert the rounded count to an integer by truncation of
+    # (value) via repeated subtraction toward zero.
+    n = 0
+    a = ki
+    if a >= 0 {
+        while a >= 1.0 {
+            a = a - 1.0
+            n = n + 1
+        }
+    } else {
+        while a <= -1.0 {
+            a = a + 1.0
+            n = n - 1
+        }
+    }
+    return x - n * twopi
+}
+
+# Sine by Taylor series on the reduced angle.
+fn tg_sin(x) {
+    r = tg_reduce(x)
+    term = r
+    sum = r
+    i = 1
+    while i <= 12 {
+        term = term * (0.0 - r * r) / ((2 * i) * (2 * i + 1))
+        sum = sum + term
+        i = i + 1
+    }
+    return sum
+}
+
+# Cosine by Taylor series on the reduced angle.
+fn tg_cos(x) {
+    r = tg_reduce(x)
+    term = 1.0
+    sum = 1.0
+    i = 1
+    while i <= 12 {
+        term = term * (0.0 - r * r) / ((2 * i - 1) * (2 * i))
+        sum = sum + term
+        i = i + 1
+    }
+    return sum
+}
+
+# Tangent via sin/cos (singular at odd multiples of pi/2,
+# where the value blows up — callers get a huge finite number).
+fn tg_tan(x) {
+    c = tg_cos(x)
+    if c == 0 {
+        return 0.0
+    }
+    return tg_sin(x) / c
+}
+
+# Cotangent, cosecant, secant.
+fn tg_cot(x) {
+    s = tg_sin(x)
+    if s == 0 {
+        return 0.0
+    }
+    return tg_cos(x) / s
+}
+
+fn tg_csc(x) {
+    s = tg_sin(x)
+    if s == 0 {
+        return 0.0
+    }
+    return 1.0 / s
+}
+
+fn tg_sec(x) {
+    c = tg_cos(x)
+    if c == 0 {
+        return 0.0
+    }
+    return 1.0 / c
+}
+
+# Degree/radian conversions.
+fn tg_deg2rad(d) {
+    return d * tg_pi() / 180.0
+}
+
+fn tg_rad2deg(r) {
+    return r * 180.0 / tg_pi()
+}
+
+# Degree forms.
+fn tg_sin_deg(d) {
+    return tg_sin(tg_deg2rad(d))
+}
+
+fn tg_cos_deg(d) {
+    return tg_cos(tg_deg2rad(d))
+}
+
+fn tg_tan_deg(d) {
+    return tg_tan(tg_deg2rad(d))
+}
+
+# Hypotenuse sqrt(a^2 + b^2), overflow-safe for big inputs.
+fn tg_hypot(a, b) {
+    m = tg_abs(a)
+    if tg_abs(b) > m {
+        m = tg_abs(b)
+    }
+    if m == 0 {
+        return 0.0
+    }
+    ra = a / m
+    rb = b / m
+    return m * tg_sqrt(ra * ra + rb * rb)
+}
+
+# Arc sine in [-pi/2, pi/2] by Newton iteration on tg_sin
+# (derivative tg_cos). y outside [-1, 1] is clamped.
+fn tg_asin(y) {
+    if y > 1.0 {
+        y = 1.0
+    }
+    if y < -1.0 {
+        y = -1.0
+    }
+    x = y
+    i = 0
+    while i < 40 {
+        c = tg_cos(x)
+        if c == 0 {
+            c = 0.000000000001
+        }
+        x = x - (tg_sin(x) - y) / c
+        i = i + 1
+    }
+    return x
+}
+
+# Arc cosine in [0, pi] via asin.
+fn tg_acos(y) {
+    if y > 1.0 {
+        y = 1.0
+    }
+    if y < -1.0 {
+        y = -1.0
+    }
+    return tg_pi() / 2.0 - tg_asin(y)
+}
+
+# Arc tangent in (-pi/2, pi/2) by Newton iteration on tg_tan
+# (derivative 1/cos^2).
+fn tg_atan(y) {
+    x = y / (1.0 + tg_abs(y))
+    i = 0
+    while i < 40 {
+        c = tg_cos(x)
+        deriv = 1.0 / (c * c)
+        x = x - (tg_tan(x) - y) / deriv
+        i = i + 1
+    }
+    return x
+}
+
+# Two-argument arctangent: angle of (x, y) in (-pi, pi].
+fn tg_atan2(y, x) {
+    half_pi = tg_pi() / 2.0
+    if x > 0 {
+        return tg_atan(y / x)
+    }
+    if x < 0 {
+        if y >= 0 {
+            return tg_atan(y / x) + tg_pi()
+        }
+        return tg_atan(y / x) - tg_pi()
+    }
+    if y > 0 {
+        return half_pi
+    }
+    if y < 0 {
+        return 0.0 - half_pi
+    }
+    return 0.0
+}
+
+# Law of cosines: side opposite angle c (radians) given the
+# other two sides a, b.
+fn tg_law_cosines(a, b, c) {
+    return tg_sqrt(a * a + b * b - 2.0 * a * b * tg_cos(c))
+}
+
+# Angle (radians) opposite side a from the three sides
+# (a, b, c) via the law of cosines: acos((b^2+c^2-a^2)/(2bc)).
+# Returns 0 for impossible inputs (non-positive side).
+fn tg_angle_opposite(a, b, c) {
+    if a <= 0 or b <= 0 or c <= 0 {
+        return 0.0
+    }
+    cos_a = (b * b + c * c - a * a) / (2.0 * b * c)
+    return tg_acos(cos_a)
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn tg_t_near(a, b, tol) {
+    d = a - b
+    if d < 0 {
+        d = 0.0 - d
+    }
+    if d <= tol {
+        return 1
+    }
+    return 0
+}
+
+fn tg_t_basic() {
+    if tg_t_near(tg_sin(0.0), 0.0, 0.000000000001) and tg_t_near(tg_cos(0.0), 1.0, 0.000000000001) and tg_t_near(tg_sin(tg_pi() / 6.0), 0.5, 0.000000001) and tg_t_near(tg_cos(tg_pi() / 3.0), 0.5, 0.000000001) {
+        echo("ok sin cos anchors")
+        return 1
+    }
+    echo("fail sin cos anchors")
+    return 0
+}
+
+fn tg_t_identity() {
+    # sin^2 + cos^2 == 1 across the range, including large x.
+    ok = 1
+    if tg_t_near(tg_sin(0.7) * tg_sin(0.7) + tg_cos(0.7) * tg_cos(0.7), 1.0, 0.000000001) == 0 {
+        ok = 0
+    }
+    if tg_t_near(tg_sin(15.0) * tg_sin(15.0) + tg_cos(15.0) * tg_cos(15.0), 1.0, 0.000000001) == 0 {
+        ok = 0
+    }
+    if ok == 1 {
+        echo("ok pythagorean identity")
+        return 1
+    }
+    echo("fail pythagorean identity")
+    return 0
+}
+
+fn tg_t_tan() {
+    if tg_t_near(tg_tan(tg_pi() / 4.0), 1.0, 0.000000001) and tg_t_near(tg_cot(tg_pi() / 4.0), 1.0, 0.000000001) and tg_t_near(tg_sec(0.0), 1.0, 0.000000000001) and tg_t_near(tg_csc(tg_pi() / 2.0), 1.0, 0.000000001) {
+        echo("ok tan cot sec csc")
+        return 1
+    }
+    echo("fail tan cot sec csc")
+    return 0
+}
+
+fn tg_t_degrees() {
+    if tg_t_near(tg_sin_deg(30.0), 0.5, 0.000000001) and tg_t_near(tg_cos_deg(60.0), 0.5, 0.000000001) and tg_t_near(tg_tan_deg(45.0), 1.0, 0.000000001) and tg_t_near(tg_rad2deg(tg_deg2rad(123.0)), 123.0, 0.000000001) {
+        echo("ok degree forms")
+        return 1
+    }
+    echo("fail degree forms")
+    return 0
+}
+
+fn tg_t_inverses() {
+    if tg_t_near(tg_asin(0.5), 0.5235987755982989, 0.000000001) and tg_t_near(tg_acos(0.5), 1.0471975511965976, 0.000000001) and tg_t_near(tg_atan(1.0), 0.7853981633974483, 0.000000001) {
+        echo("ok asin acos atan")
+        return 1
+    }
+    echo("fail asin acos atan")
+    return 0
+}
+
+fn tg_t_atan2() {
+    if tg_t_near(tg_atan2(1.0, 1.0), 0.7853981633974483, 0.000000001) and tg_t_near(tg_atan2(1.0, -1.0), 2.356194490192345, 0.000000001) and tg_t_near(tg_atan2(-1.0, -1.0), 0.0 - 2.356194490192345, 0.000000001) and tg_t_near(tg_atan2(1.0, 0.0), 1.5707963267948966, 0.000000001) {
+        echo("ok atan2")
+        return 1
+    }
+    echo("fail atan2")
+    return 0
+}
+
+fn tg_t_hypot() {
+    if tg_t_near(tg_hypot(3.0, 4.0), 5.0, 0.000000001) and tg_t_near(tg_hypot(-3.0, 4.0), 5.0, 0.000000001) and tg_hypot(0.0, 0.0) == 0.0 {
+        echo("ok hypot")
+        return 1
+    }
+    echo("fail hypot")
+    return 0
+}
+
+fn tg_t_law() {
+    # 3-4-5 triangle: angle opposite side 3 is acos(0.8).
+    if tg_t_near(tg_law_cosines(3.0, 4.0, tg_pi() / 2.0), 5.0, 0.000000001) and tg_t_near(tg_angle_opposite(3.0, 4.0, 5.0), 0.6435011087932844, 0.000001) {
+        echo("ok law of cosines")
+        return 1
+    }
+    echo("fail law of cosines")
+    return 0
+}
+
+tg_t_basic()
+tg_t_identity()
+tg_t_tan()
+tg_t_degrees()
+tg_t_inverses()
+tg_t_atan2()
+tg_t_hypot()
+tg_t_law()
+echo("trig selftest done")

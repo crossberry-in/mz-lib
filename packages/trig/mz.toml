@@ -1,0 +1,19 @@
+[package]
+name = "trig"
+version = "1.0.0"
+description = "Trigonometry for the Mozhi 3.12 native scalar profile: sin/cos/tan and inverses from a single Taylor core, degree forms, hypot and law of cosines."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/trig.mz"
+category = "Math"
+tags = ["trigonometry", "sine", "cosine", "atan2", "angles"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

@@ -1,0 +1,468 @@
+# ============================================================
+# calendar 1.0.0 — calendar and date arithmetic for Mozhi 3.12.0
+# Profile: native scalar (MZX 2.0 packages)
+# License: MIT
+# All functions are prefixed `cal_` and take/return Numbers.
+# Dates use the proleptic Gregorian calendar with 1-based
+# months (1 = January) and 1-based days. Years are integers.
+# Running this file (or its .mzx artifact) executes the
+# built-in selftest and prints one `ok <check>` line per check.
+# ============================================================
+
+# True (1) when `year` is a Gregorian leap year: divisible by 4,
+# except century years not divisible by 400.
+fn cal_is_leap(year) {
+    if year % 400 == 0 {
+        return 1
+    }
+    if year % 100 == 0 {
+        return 0
+    }
+    if year % 4 == 0 {
+        return 1
+    }
+    return 0
+}
+
+# Days in a 1-based `month` of `year` (0 when month is invalid).
+fn cal_days_in_month(year, month) {
+    if month == 1 or month == 3 or month == 5 or month == 7 or month == 8 or month == 10 or month == 12 {
+        return 31
+    }
+    if month == 4 or month == 6 or month == 9 or month == 11 {
+        return 30
+    }
+    if month == 2 {
+        if cal_is_leap(year) == 1 {
+            return 29
+        }
+        return 28
+    }
+    return 0
+}
+
+# Days in a whole year (366 in a leap year, else 365).
+fn cal_days_in_year(year) {
+    if cal_is_leap(year) == 1 {
+        return 366
+    }
+    return 365
+}
+
+# True (1) when (year, month, day) is a real calendar date.
+fn cal_valid(year, month, day) {
+    if month < 1 or month > 12 {
+        return 0
+    }
+    if day < 1 {
+        return 0
+    }
+    if day > cal_days_in_month(year, month) {
+        return 0
+    }
+    return 1
+}
+
+# Day of year (1-based) for a valid date; 0 when invalid.
+fn cal_day_of_year(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    total = day
+    m = 1
+    while m < month {
+        total = total + cal_days_in_month(year, m)
+        m += 1
+    }
+    return total
+}
+
+# Days elapsed before 1 January of `year` (serial-day anchor).
+# Calibrated so that 1970-01-01 is serial 0. Works for years
+# before the epoch too (floor division via adjusted operands).
+fn cal_days_before_year(year) {
+    y1 = year - 1
+    q400 = y1 / 400
+    r400 = y1 % 400
+    if r400 < 0 {
+        q400 = q400 - 1
+        r400 = r400 + 400
+    }
+    q100 = r400 / 100
+    r100 = r400 % 100
+    q4 = r100 / 4
+    r4 = r100 % 4
+    return q400 * 146097 + q100 * 36524 + q4 * 1461 + r4 * 365 - 719162
+}
+
+# Serial day number of a valid date (1970-01-01 is 0, earlier
+# dates are negative). Invalid dates yield the sentinel -1.
+fn cal_to_serial(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return -1
+    }
+    return cal_days_before_year(year) + cal_day_of_year(year, month, day) - 1
+}
+
+# Weekday of a valid date: 0 = Monday .. 6 = Sunday
+# (1970-01-01, serial 0, was a Thursday = 3). Invalid dates
+# yield -1.
+fn cal_weekday(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return -1
+    }
+    s = cal_to_serial(year, month, day)
+    r = s % 7
+    if r < 0 {
+        r = r + 7
+    }
+    w = (r + 3) % 7
+    return w
+}
+
+# True (1) on Saturday (5) or Sunday (6).
+fn cal_is_weekend(year, month, day) {
+    w = cal_weekday(year, month, day)
+    if w == 5 or w == 6 {
+        return 1
+    }
+    return 0
+}
+
+# Days between two valid dates (second minus first; negative
+# when the second date is earlier). Invalid inputs yield 0.
+fn cal_diff_days(y1, m1, d1, y2, m2, d2) {
+    if cal_valid(y1, m1, d1) == 0 {
+        return 0
+    }
+    if cal_valid(y2, m2, d2) == 0 {
+        return 0
+    }
+    return cal_to_serial(y2, m2, d2) - cal_to_serial(y1, m1, d1)
+}
+
+# Shifts a valid date by `n` days (n may be negative). The
+# result is encoded as year*10000 + month*100 + day, so 2024
+# January 15 encodes as 20240115. Invalid input yields 0.
+fn cal_add_days(year, month, day, n) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    s = cal_to_serial(year, month, day) + n
+    y = year
+    # Walk to the year containing serial day s.
+    while s < cal_days_before_year(y) {
+        y = y - 1
+    }
+    while s >= cal_days_before_year(y + 1) {
+        y = y + 1
+    }
+    rem = s - cal_days_before_year(y) + 1
+    m = 1
+    while rem > cal_days_in_month(y, m) {
+        rem = rem - cal_days_in_month(y, m)
+        m = m + 1
+    }
+    return y * 10000 + m * 100 + rem
+}
+
+# Shifts a valid date by `n` months (n may be negative),
+# clamping the day to the target month's length. Encoded the
+# same way as cal_add_days; invalid input yields 0.
+fn cal_add_months(year, month, day, n) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    idx = year * 12 + (month - 1) + n
+    ty = idx / 12
+    tm0 = idx % 12
+    if tm0 < 0 {
+        tm0 = tm0 + 12
+        ty = ty - 1
+    }
+    tm = tm0 + 1
+    dim = cal_days_in_month(ty, tm)
+    td = day
+    if td > dim {
+        td = dim
+    }
+    return ty * 10000 + tm * 100 + td
+}
+
+# Shifts a valid date by `n` years (n may be negative), clamping
+# Feb 29 to Feb 28 in non-leap target years. Encoded the same
+# way; invalid input yields 0.
+fn cal_add_years(year, month, day, n) {
+    return cal_add_months(year, month, day, n * 12)
+}
+
+# Weekday (0 = Monday .. 6 = Sunday) of the n-th occurrence of
+# weekday `w` in the given month (n from 1). Returns the day of
+# month, or 0 when there is no such occurrence.
+fn cal_nth_weekday(year, month, n, w) {
+    if month < 1 or month > 12 {
+        return 0
+    }
+    if w < 0 or w > 6 {
+        return 0
+    }
+    if n < 1 {
+        return 0
+    }
+    first_w = cal_weekday(year, month, 1)
+    offset = (w - first_w) % 7
+    if offset < 0 {
+        offset = offset + 7
+    }
+    d = offset + 1 + (n - 1) * 7
+    if d > cal_days_in_month(year, month) {
+        return 0
+    }
+    return d
+}
+
+# Day of month of the last occurrence of weekday `w` in the
+# given month (0 when month or weekday is invalid).
+fn cal_last_weekday(year, month, w) {
+    if month < 1 or month > 12 {
+        return 0
+    }
+    if w < 0 or w > 6 {
+        return 0
+    }
+    dim = cal_days_in_month(year, month)
+    last_w = cal_weekday(year, month, dim)
+    back = (last_w - w) % 7
+    if back < 0 {
+        back = back + 7
+    }
+    return dim - back
+}
+
+# Number of working days (Mon-Fri) between two valid dates,
+# inclusive of both ends; 0 when the second date is earlier.
+fn cal_business_days(y1, m1, d1, y2, m2, d2) {
+    if cal_valid(y1, m1, d1) == 0 {
+        return 0
+    }
+    if cal_valid(y2, m2, d2) == 0 {
+        return 0
+    }
+    s1 = cal_to_serial(y1, m1, d1)
+    s2 = cal_to_serial(y2, m2, d2)
+    if s2 < s1 {
+        return 0
+    }
+    total = s2 - s1 + 1
+    full_weeks = total / 7
+    rem = total % 7
+    count = full_weeks * 5
+    i = 0
+    while i < rem {
+        w = cal_weekday(y1, m1, d1)
+        s = s1 + full_weeks * 7 + i
+        r = s % 7
+        if r < 0 {
+            r = r + 7
+        }
+        w = (r + 3) % 7
+        if w < 5 {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+# ISO-8601 week date year for a valid date. The ISO week-year
+# is the calendar year of the Thursday of the current week.
+fn cal_iso_year(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    w = cal_weekday(year, month, day)
+    enc = cal_add_days(year, month, day, 3 - w)
+    return enc / 10000
+}
+
+# ISO-8601 week number (1..53) for a valid date.
+fn cal_iso_week(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    iso_y = cal_iso_year(year, month, day)
+    jan4 = cal_to_serial(iso_y, 1, 4)
+    jan4_w = cal_weekday(iso_y, 1, 4)
+    monday_week1 = jan4 - jan4_w
+    s = cal_to_serial(year, month, day)
+    return (s - monday_week1) / 7 + 1
+}
+
+# Weekday-of-month index: which occurrence of its own weekday
+# the date is within its month (1 = first). 0 when invalid.
+fn cal_week_of_month(year, month, day) {
+    if cal_valid(year, month, day) == 0 {
+        return 0
+    }
+    return (day - 1) / 7 + 1
+}
+
+# ------------------------------------------------------------
+# selftest entry — runs when the file or its .mzx is executed.
+# ------------------------------------------------------------
+
+fn cal_t_leap() {
+    if cal_is_leap(2000) == 1 and cal_is_leap(1900) == 0 and cal_is_leap(2024) == 1 and cal_is_leap(2023) == 0 {
+        echo("ok leap years")
+        return 1
+    }
+    echo("fail leap years")
+    return 0
+}
+
+fn cal_t_month_lengths() {
+    if cal_days_in_month(2024, 2) == 29 and cal_days_in_month(2023, 2) == 28 and cal_days_in_month(2024, 4) == 30 and cal_days_in_month(2024, 13) == 0 {
+        echo("ok month lengths")
+        return 1
+    }
+    echo("fail month lengths")
+    return 0
+}
+
+fn cal_t_valid() {
+    if cal_valid(2024, 2, 29) == 1 and cal_valid(2023, 2, 29) == 0 and cal_valid(2024, 4, 31) == 0 {
+        echo("ok valid dates")
+        return 1
+    }
+    echo("fail valid dates")
+    return 0
+}
+
+fn cal_t_serial() {
+    if cal_to_serial(1970, 1, 1) == 0 and cal_to_serial(1970, 1, 2) == 1 and cal_to_serial(1969, 12, 31) == -1 and cal_to_serial(2024, 1, 1) == 19723 {
+        echo("ok serial days")
+        return 1
+    }
+    echo("fail serial days")
+    return 0
+}
+
+fn cal_t_weekday() {
+    if cal_weekday(1970, 1, 1) == 3 and cal_weekday(2024, 1, 1) == 0 and cal_weekday(2024, 1, 6) == 5 and cal_weekday(2023, 2, 29) == -1 {
+        echo("ok weekdays")
+        return 1
+    }
+    echo("fail weekdays")
+    return 0
+}
+
+fn cal_t_weekend() {
+    if cal_is_weekend(2024, 1, 6) == 1 and cal_is_weekend(2024, 1, 7) == 1 and cal_is_weekend(2024, 1, 8) == 0 {
+        echo("ok weekend")
+        return 1
+    }
+    echo("fail weekend")
+    return 0
+}
+
+fn cal_t_diff() {
+    if cal_diff_days(2024, 1, 1, 2025, 1, 1) == 366 and cal_diff_days(2025, 1, 1, 2024, 1, 1) == -366 and cal_diff_days(2024, 1, 1, 2024, 1, 1) == 0 {
+        echo("ok day diff")
+        return 1
+    }
+    echo("fail day diff")
+    return 0
+}
+
+fn cal_t_add_days() {
+    if cal_add_days(2024, 1, 31, 1) == 20240201 and cal_add_days(2024, 3, 1, -1) == 20240229 and cal_add_days(2023, 12, 31, 1) == 20240101 and cal_add_days(2024, 1, 1, 0) == 20240101 {
+        echo("ok add days")
+        return 1
+    }
+    echo("fail add days")
+    return 0
+}
+
+fn cal_t_add_months() {
+    if cal_add_months(2024, 1, 31, 1) == 20240229 and cal_add_months(2024, 3, 31, -1) == 20240229 and cal_add_months(2024, 12, 15, 1) == 20250115 {
+        echo("ok add months")
+        return 1
+    }
+    echo("fail add months")
+    return 0
+}
+
+fn cal_t_add_years() {
+    if cal_add_years(2024, 2, 29, 1) == 20250228 and cal_add_years(2024, 2, 29, 4) == 20280229 {
+        echo("ok add years")
+        return 1
+    }
+    echo("fail add years")
+    return 0
+}
+
+fn cal_t_day_of_year() {
+    if cal_day_of_year(2024, 12, 31) == 366 and cal_day_of_year(2023, 12, 31) == 365 and cal_day_of_year(2024, 3, 1) == 61 {
+        echo("ok day of year")
+        return 1
+    }
+    echo("fail day of year")
+    return 0
+}
+
+fn cal_t_nth_weekday() {
+    # Mondays of Jan 2024: 1, 8, 15, 22, 29. Sundays: 7, 14, 21, 28.
+    if cal_nth_weekday(2024, 1, 3, 0) == 15 and cal_nth_weekday(2024, 1, 5, 0) == 29 and cal_nth_weekday(2024, 1, 5, 6) == 0 and cal_last_weekday(2024, 1, 0) == 29 {
+        echo("ok nth weekday")
+        return 1
+    }
+    echo("fail nth weekday")
+    return 0
+}
+
+fn cal_t_business_days() {
+    # Mon Jan 1 .. Sun Jan 7 2024 has 5 business days; the full
+    # leap year 2024 has 262.
+    if cal_business_days(2024, 1, 1, 2024, 1, 7) == 5 and cal_business_days(2024, 1, 1, 2024, 12, 31) == 262 and cal_business_days(2024, 1, 7, 2024, 1, 1) == 0 {
+        echo("ok business days")
+        return 1
+    }
+    echo("fail business days")
+    return 0
+}
+
+fn cal_t_iso_week() {
+    # 2020 has 53 ISO weeks; 2021-01-01 belongs to 2020-W53.
+    if cal_iso_week(2021, 1, 1) == 53 and cal_iso_year(2021, 1, 1) == 2020 and cal_iso_week(2020, 12, 31) == 53 {
+        echo("ok iso week")
+        return 1
+    }
+    echo("fail iso week")
+    return 0
+}
+
+fn cal_t_misc() {
+    if cal_days_in_year(2024) == 366 and cal_week_of_month(2024, 1, 15) == 3 and cal_valid(2024, 13, 1) == 0 {
+        echo("ok misc calendar")
+        return 1
+    }
+    echo("fail misc calendar")
+    return 0
+}
+
+cal_t_leap()
+cal_t_month_lengths()
+cal_t_valid()
+cal_t_serial()
+cal_t_weekday()
+cal_t_weekend()
+cal_t_diff()
+cal_t_add_days()
+cal_t_add_months()
+cal_t_add_years()
+cal_t_day_of_year()
+cal_t_nth_weekday()
+cal_t_business_days()
+cal_t_iso_week()
+cal_t_misc()
+echo("calendar selftest done")

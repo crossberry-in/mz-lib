@@ -1,0 +1,19 @@
+[package]
+name = "encoding"
+version = "1.0.0"
+description = "Numeric base conversion for the Mozhi 3.12 native scalar profile: bases 2-36 with packed digit encoding, digital roots and palindromes."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/encoding.mz"
+category = "Data Formats"
+tags = ["base-conversion", "hex", "binary", "digits", "radix"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"

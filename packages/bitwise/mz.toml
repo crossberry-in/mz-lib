@@ -1,0 +1,19 @@
+[package]
+name = "bitwise"
+version = "1.0.0"
+description = "Bit operations for the Mozhi 3.12 native scalar profile: AND/OR/XOR/NOT, shifts, rotations, popcount, parity and Gray code built from arithmetic."
+author = "crossberry-in"
+license = "MIT"
+repository = "https://github.com/crossberry-in/mz-lib"
+readme = "README.md"
+entry = "src/bitwise.mz"
+category = "Utilities"
+tags = ["bitwise", "popcount", "gray-code", "shifts", "flags"]
+
+[build]
+format = "mzx"
+portable = true
+
+[registry]
+publish = true
+access = "public"
